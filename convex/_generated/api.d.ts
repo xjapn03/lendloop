@@ -8,11 +8,15 @@
  * @module
  */
 
+import type * as automation from "../automation.js";
+import type * as http from "../http.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_constants from "../lib/constants.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_hmac from "../lib/hmac.js";
+import type * as lib_notifications from "../lib/notifications.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as requests from "../requests.js";
 import type * as seed from "../seed.js";
@@ -26,11 +30,15 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  automation: typeof automation;
+  http: typeof http;
   "lib/audit": typeof lib_audit;
   "lib/auth": typeof lib_auth;
   "lib/constants": typeof lib_constants;
   "lib/dates": typeof lib_dates;
   "lib/errors": typeof lib_errors;
+  "lib/hmac": typeof lib_hmac;
+  "lib/notifications": typeof lib_notifications;
   "lib/validation": typeof lib_validation;
   requests: typeof requests;
   seed: typeof seed;
