@@ -2,6 +2,328 @@
 
 **Borrow what you need. Lend what you don’t.**
 
-A neighborhood tool-lending board built with Next.js, Clerk, Convex, n8n, and
-TypeScript. This repository is being reconstructed with a progressive, atomic
-history; see the issues and pull requests for the delivery sequence.
+LendLoop is a neighborhood tool-lending board: neighbors list tools, request a
+date range, owners approve or decline, and automated n8n workflows handle request
+notifications and overdue reminders. Built as the Fluence International full-stack
+take-home with the mandated stack: **Next.js App Router, Clerk, Convex, n8n, and
+TypeScript**.
+
+![LendLoop public board](docs/screenshots/public-board.png)
+
+> **Deployment status:** the repository includes Terraform, Docker Compose, and a
+> GitHub Actions deploy workflow for a single AWS Lightsail host. A live URL is
+> added after `terraform apply` and DNS/TLS are configured. See
+> [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+---
+
+## What it does
+
+### Public board
+
+- LendLoop name, tagline, and a read-only list of **available tools**.
+- Only name, category, and availability are exposed. No owner details, emails, or
+  descriptions.
+- “Sign in to lend or borrow” wired to Clerk.
+
+### Authenticated dashboard
+
+- **Browse** all tools with availability, condition, owner reputation, and category
+  filter.
+- **My listings**: create, edit, and soft-delete tools.
+- **My requests**: request dates, cancel pending requests, mark approved loans
+  returned, and view automation activity.
+- **Incoming requests**: approve/decline requests for your tools, mark returned.
+- **Admin**: remove any listing, inspect all loans, and grant/revoke the Trusted
+  Lender badge.
+
+### Roles and rules
+
+- `user`: own listings only; act only on requests involving their own tools or
+  their own borrowing.
+- `admin`: remove any listing, view all loans, manage Trusted Lender.
+- Authorization is enforced **inside Convex functions** with object-level checks.
+  UI guards are defense in depth, never the policy.
+
+### Automation
+
+- **Request notification:** Convex calls an n8n webhook with an HMAC-signed,
+  minimal payload when a request is created or changes status.
+- **Overdue reminders:** n8n runs daily at 08:00 UTC, fetches overdue loans from a
+  signed Convex HTTP endpoint, emails borrowers, and writes the result back.
+- **Error workflow:** failed runs are visible in n8n and emailed to the operator.
+- **Idempotent write-backs:** `reminderKey` and event keys prevent duplicate rows
+  and reminders.
+- **Activity timeline:** each request shows “Request approved”, “Overdue reminder
+  sent 2 days ago”, and failures.
+
+---
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| UI | Next.js 16 App Router, React 19, Tailwind CSS 4, TypeScript strict |
+| Auth | Clerk (`@clerk/nextjs`) with a `convex` JWT template |
+| Data + backend | Convex (schema, queries, mutations, actions, HTTP actions) |
+| Automation | n8n 2.x self-hosted, Postgres 17, Mailpit for local email |
+| AWS | Lightsail 2 GB, static IP, Caddy TLS, Terraform, GHCR, GitHub Actions |
+| Observability | Sentry-ready, structured logs, n8n error workflow, `/api/health` |
+| Tests | Vitest, `convex-test`, Playwright, HMAC contract script |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[Neighbor / admin] -->|HTTPS| C[Caddy TLS]
+  C --> N[Next.js 16]
+  N -->|JWT| CL[Clerk]
+  N -->|queries + mutations| CV[Convex Cloud]
+  CV -->|signed webhook| N8[n8n 2.x]
+  N8 -->|signed GET/POST| CV
+  N8 --> E[SMTP / Mailpit]
+  CV --- DB[(Convex DB)]
+```
+
+Read the full C4 views, request/overdue sequences, and data model in
+[`docs/architecture/README.md`](docs/architecture/README.md).
+
+### Data model
+
+- `users` — Clerk token identifier, name, email, role, trustedLender.
+- `tools` — owner, name, category, condition, description, soft-delete.
+- `loanRequests` — tool, owner, borrower, date-only range, status, returnedBy.
+- `reminders` — `reminderKey = loanId:date`, status, provider message id.
+- `automationEvents` — idempotency key, status, attempts, last error.
+- `auditLogs` — admin and ownership actions, IDs only (no message bodies).
+
+Dates are stored as `YYYY-MM-DD` (date-only), not instants, to avoid the classic
+midnight-UTC timezone bug.
+
+---
+
+## Security highlights
+
+- **Object-level authorization in Convex** for every mutation: `requireUser`,
+  `requireAdmin`, `assertToolOwner`, `assertParticipant`.
+- **No client-supplied role or owner.** The local user is provisioned from the
+  verified Clerk identity; admin bootstrap uses an `ADMIN_EMAILS` allowlist.
+- **HMAC-SHA256 both directions** with separate secrets, a 300-second timestamp
+  window, constant-time comparison, and raw-body signing.
+- **Idempotent automation** with `reminderKey` and event keys; retries do not
+  duplicate reminders or rows.
+- **Data minimization:** public query projection; minimal n8n payload; no
+  descriptions, addresses, phones, or tokens in automation; audit metadata stores
+  IDs and counts.
+- **Secrets:** Convex env, n8n env/credentials, GitHub secrets, host `.env` at
+  `600`; exported workflows contain placeholders only and are scanned in CI.
+- **Hardening:** security headers, non-root container, pinned dependencies with a
+  `ws` override for a transitive advisory, `npm audit`, gitleaks, no secrets in
+  logs.
+
+See [`docs/security/threat-model.md`](docs/security/threat-model.md) for the
+STRIDE-lite table and residual risks.
+
+---
+
+## Automation contract
+
+Both directions sign the exact HTTP shape:
+
+```text
+canonical = timestamp.method.path.sha256(rawBody)
+signature = hex(HMAC-SHA256(secret, canonical))
+```
+
+Headers:
+
+```text
+X-LendLoop-Timestamp: <unix seconds>
+X-LendLoop-Signature: sha256=<hex>
+X-LendLoop-Idempotency-Key: <eventId>   # Convex -> n8n
+```
+
+- `path` includes the query string (for example `/automation/overdue?date=…`).
+- Reject timestamps outside 300 seconds.
+- The request workflow uses n8n’s **Raw Body** option.
+- Workflows are in [`n8n/workflows/`](n8n/workflows/) and are generated by
+  `npm run workflows:generate`.
+
+Required env pairs:
+
+| Convex | n8n |
+|---|---|
+| `CONVEX_TO_N8N_SECRET` | `LENDLOOP_INBOUND_SECRET` |
+| `N8N_TO_CONVEX_SECRET` | `LENDLOOP_OUTBOUND_SECRET` |
+
+---
+
+## Local quickstart
+
+```bash
+npm install
+cp .env.example .env.local
+
+# Terminal 1: Convex local backend (no account required)
+npx convex dev
+
+# Terminal 2: Next.js
+npm run dev
+```
+
+Open <http://localhost:3000>. The public board works without Clerk; the dashboard
+shows a setup notice until Clerk keys are configured. Convex writes the local URLs
+to `.env.local`.
+
+Seed demo tools:
+
+```bash
+npx convex run seed:seed
+```
+
+### Clerk
+
+1. Create a Clerk app and copy the publishable/secret keys into `.env.local`.
+2. Create a JWT template named `convex` with audience `convex`.
+3. Set the issuer on the Convex deployment:
+   ```bash
+   npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
+   npx convex env set ADMIN_EMAILS you@example.com
+   ```
+4. Restart `npm run dev`.
+
+### n8n local
+
+```bash
+cp n8n/.env.example n8n/.env
+docker compose -f n8n/compose.yaml up -d
+```
+
+Open <http://localhost:5678>, import the three workflows, create the
+`LendLoop SMTP` credential against Mailpit (`mailpit:1025`, no TLS/auth), and set
+the error workflow on both main workflows. Mailpit: <http://localhost:8025>.
+
+Convex Cloud cannot reach `localhost`. Use `cloudflared tunnel --url
+http://localhost:5678` or deploy n8n to Lightsail. Full walkthrough:
+[`docs/LOCAL-SETUP.md`](docs/LOCAL-SETUP.md).
+
+---
+
+## Tests and quality gates
+
+```bash
+npm run lint
+npm run typecheck
+npm run test
+npm run workflows:check
+npm run build
+```
+
+- `tests/dates.test.ts` — date-only parsing, overlaps, 60-day limit.
+- `tests/hmac.test.ts` — canonical string, valid/invalid signatures, replay,
+  timing-safe comparison.
+- `convex/tests/rbac.test.ts` — cross-user denial, owner-only approval, overlap
+  conflict, admin-only actions, soft delete.
+- `convex/tests/automation.test.ts` — one reminder per loan/date, no duplicates
+  after `sent`.
+- `e2e/public.spec.ts` — public smoke test (Playwright).
+- `scripts/sign-webhook.mjs` — manual signed webhook test, including 401.
+
+CI runs lint, typecheck, tests, workflow secret scan, and build. Deployment is a
+separate gated workflow.
+
+---
+
+## AWS deployment and cost
+
+**Recommended:** one Lightsail `small_2_0` (2 GB) running Caddy + Next.js + n8n +
+Postgres for n8n. Convex Cloud and Clerk remain managed.
+
+| Monthly item | Approx. |
+|---|---:|
+| Lightsail 2 GB | $12 |
+| Static IP (attached) | $0 |
+| Snapshot ~20 GB | $1 |
+| Route 53 zone + domain (optional) | ~$1.50 |
+| Convex/Clerk/n8n/SMTP free tiers | $0 |
+| **Total** | **~$14–15** |
+
+AWS Builder credits can cover eligible usage while they last; confirm eligibility
+and still set a **$20/month budget alert**. Details and trade-offs:
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/cost.md`](docs/cost.md).
+
+```bash
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform plan -out=tfplan
+terraform apply tfplan
+```
+
+The GitHub Actions deploy workflow builds the image, pushes to GHCR, writes the
+host `.env`, pulls, restarts, and smoke-tests `/api/health`. See
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for required secrets and the n8n
+production checklist.
+
+> The local `aws-emulator` checkout is available, but it was not
+> used. Lightsail is not emulated by LocalStack/Floci; the real AWS credits are the
+> practical path.
+
+---
+
+## Repository layout
+
+```text
+app/                    Public page, Clerk pages, dashboard, health
+components/             UI and dashboard components
+convex/                 Schema, functions, HTTP actions, auth, tests
+n8n/                    Docker Compose, env example, workflows, README
+deploy/                 Production Compose + Caddyfile
+infra/terraform/        Lightsail, static IP, firewall, DNS, cloud-init
+docs/                   ADRs, architecture, threat model, setup, runbook, cost
+scripts/                Signed webhook test, workflow generator/secret scan
+tests/                  Unit tests
+e2e/                    Playwright tests
+```
+
+---
+
+## Decisions
+
+- [ADR 0001 — stack and architecture](docs/adr/0001-stack-and-architecture.md)
+- [ADR 0002 — RBAC inside Convex](docs/adr/0002-rbac-in-convex.md)
+- [ADR 0003 — signed, idempotent n8n integration](docs/adr/0003-signed-idempotent-automation.md)
+- [ADR 0004 — AWS Lightsail single host](docs/adr/0004-aws-lightsail-single-host.md)
+- [ADR 0005 — data minimization](docs/adr/0005-data-minimization.md)
+
+---
+
+## Assignment checklist
+
+- [x] Public page with LendLoop name, tagline, read-only tool list (name/category), Clerk CTA.
+- [x] Authenticated listing with name, category, condition, description.
+- [x] Date-range borrow requests.
+- [x] Approve/decline on own tools; mark returned.
+- [x] All tools with availability; category filter.
+- [x] My listings, My requests, Incoming requests.
+- [x] Admin: remove any listing, view all loans, Trusted Lender.
+- [x] User: own listings only; own requests only.
+- [x] RBAC enforced in Convex, with negative tests.
+- [x] Two n8n workflows (notification + overdue) plus an error workflow.
+- [x] HMAC signatures both directions; secrets in env/credentials.
+- [x] Idempotent write-backs; retries and visible failures.
+- [x] Bonus: recent automation activity per loan.
+- [x] GitHub repository, exported workflow JSON, README with setup/architecture/security.
+- [x] Production note.
+
+## What I would change for production
+
+See [`docs/PRODUCTION.md`](docs/PRODUCTION.md): multi-AZ containers, n8n queue mode,
+an outbox/DLQ, OIDC/SSM instead of SSH, Secrets Manager, WAF/rate limits, CSP,
+retention/deletion policy, and a data-residency decision for Convex.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
