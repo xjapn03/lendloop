@@ -1,0 +1,86 @@
+{
+  "name": "LendLoop — automation error handler",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "lendloop-error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const execution = $json.execution ?? {};\nconst workflow = $json.workflow ?? {};\nreturn [{\n  json: {\n    subject: 'LendLoop automation failed: ' + (workflow.name ?? 'unknown workflow'),\n    text: [\n      'Workflow: ' + (workflow.name ?? 'unknown'),\n      'Execution: ' + (execution.id ?? 'unknown'),\n      'URL: ' + (execution.url ?? 'n/a'),\n      'Last node: ' + (execution.lastNodeExecuted ?? 'unknown'),\n      'Error: ' + (execution.error?.message ?? 'unknown error'),\n    ].join('\\n'),\n  },\n}];"
+      },
+      "id": "lendloop-error-format",
+      "name": "Format error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
+        "toEmail": "={{ $env.LENDLOOP_ALERT_EMAIL }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "lendloop-error-email",
+      "name": "Email the alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        40,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_N8N_SMTP_CREDENTIAL_ID",
+          "name": "LendLoop SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format error": {
+      "main": [
+        [
+          {
+            "node": "Email the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "tags": []
+}
