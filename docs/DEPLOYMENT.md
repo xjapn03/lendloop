@@ -1,0 +1,139 @@
+# AWS deployment
+
+The recommended shape is a single Lightsail instance running Caddy, the Next.js
+standalone image, n8n, and Postgres for n8n. Convex Cloud and Clerk stay managed.
+Estimated cost: **~$14–15/month** plus an optional domain.
+
+## AWS Builder credits
+
+Yes, AWS Builder credits can cover the demo while they last. Before applying:
+
+1. Confirm the credits are active and eligible for Lightsail, Route 53, and
+   snapshots in the account and region you will use.
+2. Set an AWS Budget alert at **$20/month**.
+3. Use a dedicated demo account/project; do not attach credits to a shared
+   production account without approval.
+4. Tear down the instance and snapshots when the interview process ends.
+
+Credits do not remove the need for cost guardrails: an accidental ALB/NAT/RDS
+would still consume budget.
+
+## Prerequisites
+
+- AWS account with Lightsail permissions
+- A domain or subdomain you control (e.g. `lendloop.example.com`, `n8n.example.com`)
+- Terraform 1.6+
+- An SSH key pair
+- Clerk **production** instance and keys
+- Convex production deployment (`npx convex deploy`)
+- A GHCR package. Either make the package public, or run `docker login ghcr.io` once on the host with a PAT that has `read:packages`.
+
+## 1. Terraform
+
+```bash
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars
+# edit: ssh_cidr (your IP/32), ssh_public_key, domains, optional hosted_zone_id
+terraform init
+terraform plan -out=tfplan
+terraform apply tfplan
+```
+
+Outputs include the static IP, URLs, and SSH command. Point DNS A records at the
+static IP if you did not provide a Route 53 zone.
+
+The instance gets:
+
+- Ubuntu 24.04, Docker + Compose, Caddy via Compose
+- 2 GB swap, fail2ban, unattended upgrades
+- Firewall: 22 restricted, 80/443 public
+- `/opt/lendloop` for the deployment files
+
+## 2. Convex production
+
+```bash
+npx convex deploy
+npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-prod-app.clerk.accounts.dev
+npx convex env set ADMIN_EMAILS you@example.com
+npx convex env set N8N_WEBHOOK_URL https://n8n.example.com/webhook/lendloop/request-event
+npx convex env set CONVEX_TO_N8N_SECRET "$(openssl rand -hex 32)"
+npx convex env set N8N_TO_CONVEX_SECRET "$(openssl rand -hex 32)"
+```
+
+Copy the values into the GitHub environment secrets and `deploy/.env` on the host.
+
+## 3. GitHub Actions
+
+Required repository/environment secrets:
+
+| Secret | Purpose |
+|---|---|
+| `SSH_HOST` | Lightsail static IP |
+| `SSH_USER` | `ubuntu` |
+| `SSH_PRIVATE_KEY` | Deploy key |
+| `CLERK_SECRET_KEY` | Runtime auth (secret) |
+| `POSTGRES_PASSWORD` | n8n database (secret) |
+| `N8N_ENCRYPTION_KEY` | n8n credential encryption (secret) |
+| `LENDLOOP_INBOUND_SECRET` | Convex → n8n HMAC (secret) |
+| `LENDLOOP_OUTBOUND_SECRET` | n8n → Convex HMAC (secret) |
+
+Repository variables (not secrets): `APP_DOMAIN`, `N8N_DOMAIN`, `ACME_EMAIL`,
+`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CONVEX_URL`,
+`NEXT_PUBLIC_CONVEX_SITE_URL`, `NEXT_PUBLIC_APP_URL`, `LENDLOOP_FROM_EMAIL`,
+`LENDLOOP_ALERT_EMAIL`. The `NEXT_PUBLIC_*` values are intentionally public and
+are baked into the image at build time.
+
+The deploy workflow builds the image, pushes to GHCR, writes `/opt/lendloop/.env`
+with `600` permissions, copies the Compose/Caddy files, pulls, restarts, and
+smoke-tests `/api/health`. If the GHCR package is private, authenticate the host
+once:
+
+```bash
+docker login ghcr.io -u <github-user> --password-stdin <<< "$GHCR_PAT"
+```
+
+The login persists in `/home/ubuntu/.docker/config.json`; do not put the PAT in
+`.env` or the repository.
+
+## 4. n8n production
+
+After the first deploy:
+
+1. Open `https://n8n.example.com`, create the owner account.
+2. Create the `LendLoop SMTP` credential (Resend/Brevo/SES SMTP).
+3. Import the three workflow JSON files.
+4. Set each workflow's **Error Workflow** to the error handler.
+5. Activate the request and overdue workflows.
+6. Run a signed test with `scripts/sign-webhook.mjs` against the public webhook.
+
+`N8N_ENCRYPTION_KEY` must stay stable. Back it up with the Postgres volume; without
+it, stored credentials are unreadable.
+
+## 5. Post-deploy checks
+
+```bash
+curl -fsS https://lendloop.example.com/api/health
+curl -fsS https://n8n.example.com/healthz
+```
+
+- Sign in with the admin email; verify the Admin tab appears.
+- Create a tool, request it from a second user, approve, return.
+- Check n8n Executions and Mailpit/provider logs.
+- Create an overdue loan (or invoke `prepareOverdue` with a test date) and run the
+  schedule manually.
+- Verify a second run does not duplicate the reminder row.
+
+## 6. Operations
+
+- Weekly Lightsail snapshot; export Convex data and `pg_dump` n8n Postgres.
+- CloudWatch agent or UptimeRobot for availability; Sentry for app errors.
+- Rotate HMAC secrets with a dual-accept window.
+- Patch the host monthly; `docker compose pull` for image updates.
+- Rollback: deploy the previous image tag and `docker compose up -d`.
+
+## Optional local AWS emulation
+
+The local `aws-emulator` checkout under `Proyects/GITHUB` was empty/broken (only a
+`.git` directory), so it was not used. `floci-local`/LocalStack can emulate some
+AWS APIs, but **Lightsail is not emulated**; use real AWS credits for the
+deployment and keep the IaC as the source of truth.
