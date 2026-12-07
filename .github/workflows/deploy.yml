@@ -27,7 +27,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       IMAGE: ghcr.io/${{ github.repository_owner }}/lendloop:${{ inputs.image_tag || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v3
 
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 15
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Prepare host files
         env:
