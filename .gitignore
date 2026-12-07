@@ -65,3 +65,6 @@ deploy/.env
 .vscode/
 
 .farm/source.json
+
+# Kiro local MCP configuration
+.kiro/settings/mcp.json
