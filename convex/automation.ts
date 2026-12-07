@@ -1,0 +1,333 @@
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "./_generated/server";
+import { daysBetween, isValidDateOnly } from "./lib/dates";
+import { fail } from "./lib/errors";
+import { signRequest } from "./lib/hmac";
+
+const automationStatus = v.union(
+  v.literal("pending"),
+  v.literal("sent"),
+  v.literal("failed"),
+  v.literal("skipped"),
+);
+
+async function upsertAutomationEvent(
+  ctx: MutationCtx,
+  input: {
+    idempotencyKey: string;
+    kind: string;
+    status: "pending" | "sent" | "failed" | "skipped";
+    attempts: number;
+    requestId?: Id<"loanRequests">;
+    loanId?: Id<"loanRequests">;
+    lastError?: string;
+  },
+): Promise<void> {
+  const existing = await ctx.db
+    .query("automationEvents")
+    .withIndex("by_key", (q) => q.eq("idempotencyKey", input.idempotencyKey))
+    .unique();
+
+  const now = Date.now();
+  if (existing) {
+    await ctx.db.patch(existing._id, {
+      status: input.status,
+      attempts: Math.max(existing.attempts, input.attempts),
+      lastError: input.lastError,
+      updatedAt: now,
+    });
+    return;
+  }
+
+  await ctx.db.insert("automationEvents", {
+    idempotencyKey: input.idempotencyKey,
+    kind: input.kind,
+    requestId: input.requestId,
+    loanId: input.loanId,
+    status: input.status,
+    attempts: input.attempts,
+    lastError: input.lastError,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+export const buildNotificationPayload = internalQuery({
+  args: { requestId: v.id("loanRequests"), eventType: v.string() },
+  handler: async (ctx, args) => {
+    const request = await ctx.db.get(args.requestId);
+    if (!request) return null;
+    const [tool, owner, borrower, returnedBy] = await Promise.all([
+      ctx.db.get(request.toolId),
+      ctx.db.get(request.ownerId),
+      ctx.db.get(request.borrowerId),
+      request.returnedBy ? ctx.db.get(request.returnedBy) : Promise.resolve(null),
+    ]);
+    if (!owner || !borrower) return null;
+
+    const notifyOwner =
+      args.eventType === "request.created" ||
+      args.eventType === "request.cancelled" ||
+      args.eventType === "request.returned";
+    const recipient = notifyOwner ? owner : borrower;
+    const actor = args.eventType === "request.created" ? borrower : (returnedBy ?? owner);
+
+    return {
+      eventId: `${args.eventType}:${request._id}`,
+      eventType: args.eventType,
+      occurredAt: new Date(request.updatedAt).toISOString(),
+      request: {
+        id: request._id,
+        toolName: tool?.name ?? "Removed tool",
+        category: tool?.category ?? "other",
+        startDate: request.startDate,
+        endDate: request.endDate,
+        status: request.status,
+      },
+      recipient: {
+        role: notifyOwner ? "owner" : "borrower",
+        name: recipient.name,
+        email: recipient.email,
+      },
+      actor: { name: actor.name },
+    };
+  },
+});
+
+export const recordEvent = internalMutation({
+  args: {
+    idempotencyKey: v.string(),
+    kind: v.string(),
+    status: automationStatus,
+    attempts: v.number(),
+    requestId: v.optional(v.id("loanRequests")),
+    loanId: v.optional(v.id("loanRequests")),
+    lastError: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await upsertAutomationEvent(ctx, args);
+  },
+});
+
+export const notifyRequestEvent = internalAction({
+  args: {
+    requestId: v.id("loanRequests"),
+    eventType: v.string(),
+    attempt: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const attempt = args.attempt ?? 1;
+    const payload = await ctx.runQuery(internal.automation.buildNotificationPayload, {
+      requestId: args.requestId,
+      eventType: args.eventType,
+    });
+    if (!payload) return;
+
+    const webhookUrl = process.env.N8N_WEBHOOK_URL;
+    const secret = process.env.CONVEX_TO_N8N_SECRET;
+    const idempotencyKey = payload.eventId;
+
+    if (!webhookUrl || !secret) {
+      await ctx.runMutation(internal.automation.recordEvent, {
+        idempotencyKey,
+        kind: args.eventType,
+        requestId: args.requestId,
+        status: "skipped",
+        attempts: attempt,
+        lastError: "N8N_WEBHOOK_URL or CONVEX_TO_N8N_SECRET is not configured.",
+      });
+      return;
+    }
+
+    try {
+      const body = JSON.stringify(payload);
+      const url = new URL(webhookUrl);
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const path = `${url.pathname}${url.search}`;
+      const signature = await signRequest({
+        secret,
+        timestamp,
+        method: "POST",
+        path,
+        body,
+      });
+
+      const response = await fetch(url.toString(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-LendLoop-Timestamp": timestamp,
+          "X-LendLoop-Signature": `sha256=${signature}`,
+          "X-LendLoop-Idempotency-Key": idempotencyKey,
+        },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (!response.ok) {
+        throw new Error(`n8n webhook returned HTTP ${response.status}.`);
+      }
+
+      await ctx.runMutation(internal.automation.recordEvent, {
+        idempotencyKey,
+        kind: args.eventType,
+        requestId: args.requestId,
+        status: "sent",
+        attempts: attempt,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown automation error.";
+      await ctx.runMutation(internal.automation.recordEvent, {
+        idempotencyKey,
+        kind: args.eventType,
+        requestId: args.requestId,
+        status: "failed",
+        attempts: attempt,
+        lastError: message.slice(0, 500),
+      });
+
+      if (attempt < 3) {
+        await ctx.scheduler.runAfter(attempt * 30_000, internal.automation.notifyRequestEvent, {
+          ...args,
+          attempt: attempt + 1,
+        });
+      }
+    }
+  },
+});
+
+export const prepareOverdue = internalMutation({
+  args: { date: v.string(), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    if (!isValidDateOnly(args.date)) fail("VALIDATION", "Invalid reminder date.");
+    const limit = Math.min(Math.max(args.limit ?? 100, 1), 200);
+    const overdue = await ctx.db
+      .query("loanRequests")
+      .withIndex("by_status_end", (q) => q.eq("status", "approved").lt("endDate", args.date))
+      .take(limit);
+
+    const reminders: Array<{
+      reminderKey: string;
+      loanId: Id<"loanRequests">;
+      toolName: string;
+      borrowerName: string;
+      borrowerEmail: string;
+      endDate: string;
+      daysOverdue: number;
+    }> = [];
+
+    for (const loan of overdue) {
+      const reminderKey = `${loan._id}:${args.date}`;
+      const existing = await ctx.db
+        .query("reminders")
+        .withIndex("by_key", (q) => q.eq("reminderKey", reminderKey))
+        .unique();
+      if (existing?.status === "sent") continue;
+
+      const [tool, borrower] = await Promise.all([
+        ctx.db.get(loan.toolId),
+        ctx.db.get(loan.borrowerId),
+      ]);
+      if (!borrower?.email) continue;
+
+      if (!existing) {
+        const now = Date.now();
+        await ctx.db.insert("reminders", {
+          loanId: loan._id,
+          borrowerId: loan.borrowerId,
+          reminderKey,
+          reminderDate: args.date,
+          status: "pending",
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
+      reminders.push({
+        reminderKey,
+        loanId: loan._id,
+        toolName: tool?.name ?? "Removed tool",
+        borrowerName: borrower.name,
+        borrowerEmail: borrower.email,
+        endDate: loan.endDate,
+        daysOverdue: Math.max(1, daysBetween(loan.endDate, args.date)),
+      });
+    }
+
+    return reminders;
+  },
+});
+
+export const completeReminder = internalMutation({
+  args: {
+    reminderKey: v.string(),
+    status: v.union(v.literal("sent"), v.literal("failed")),
+    providerMessageId: v.optional(v.string()),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const reminder = await ctx.db
+      .query("reminders")
+      .withIndex("by_key", (q) => q.eq("reminderKey", args.reminderKey))
+      .unique();
+    if (!reminder) fail("NOT_FOUND", "Reminder not found.");
+    if (reminder.status === "sent") return reminder;
+
+    const now = Date.now();
+    await ctx.db.patch(reminder._id, {
+      status: args.status,
+      sentAt: args.status === "sent" ? now : reminder.sentAt,
+      providerMessageId: args.providerMessageId,
+      error: args.status === "failed" ? args.error?.slice(0, 500) : undefined,
+      updatedAt: now,
+    });
+
+    await upsertAutomationEvent(ctx, {
+      idempotencyKey: `reminder:${args.reminderKey}`,
+      kind: "overdue.reminder",
+      loanId: reminder.loanId,
+      status: args.status,
+      attempts: 1,
+      lastError: args.status === "failed" ? args.error?.slice(0, 500) : undefined,
+    });
+
+    return await ctx.db.get(reminder._id);
+  },
+});
+
+export const recordNotificationResult = internalMutation({
+  args: {
+    eventKey: v.string(),
+    status: v.union(v.literal("sent"), v.literal("failed")),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const event = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_key", (q) => q.eq("idempotencyKey", args.eventKey))
+      .unique();
+    if (!event) fail("NOT_FOUND", "Automation event not found.");
+    if (event.status === "sent") return event;
+    await ctx.db.patch(event._id, {
+      status: args.status,
+      lastError: args.status === "failed" ? args.error?.slice(0, 500) : undefined,
+      updatedAt: Date.now(),
+    });
+    return await ctx.db.get(event._id);
+  },
+});
+
+export const recentActivity = internalQuery({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = Math.min(Math.max(args.limit ?? 20, 1), 100);
+    return await ctx.db.query("automationEvents").order("desc").take(limit);
+  },
+});

@@ -5,6 +5,7 @@ import { audit } from "./lib/audit";
 import { assertParticipant, getOrCreateUser, requireAdmin, requireUser } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { overlaps } from "./lib/dates";
+import { scheduleRequestNotification } from "./lib/notifications";
 import { requestInputSchema } from "./lib/validation";
 
 function parseRequestInput(input: {
@@ -95,6 +96,7 @@ export const create = mutation({
       entityType: "loanRequests",
       entityId: id,
     });
+    await scheduleRequestNotification(ctx, id, "request.created");
     return id;
   },
 });
@@ -134,6 +136,7 @@ export const approve = mutation({
       entityType: "loanRequests",
       entityId: request._id,
     });
+    await scheduleRequestNotification(ctx, request._id, "request.approved");
   },
 });
 
@@ -159,6 +162,7 @@ export const decline = mutation({
       entityType: "loanRequests",
       entityId: request._id,
     });
+    await scheduleRequestNotification(ctx, request._id, "request.declined");
   },
 });
 
@@ -183,6 +187,7 @@ export const cancel = mutation({
       entityType: "loanRequests",
       entityId: request._id,
     });
+    await scheduleRequestNotification(ctx, request._id, "request.cancelled");
   },
 });
 
@@ -211,6 +216,7 @@ export const markReturned = mutation({
       entityType: "loanRequests",
       entityId: request._id,
     });
+    await scheduleRequestNotification(ctx, request._id, "request.returned");
   },
 });
 
