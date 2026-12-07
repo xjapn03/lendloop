@@ -2,12 +2,13 @@
 
 import { UserButton } from "@clerk/nextjs";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { ArrowLeftRight, Boxes, Home, Inbox, LayoutDashboard, Repeat2 } from "lucide-react";
+import { ArrowLeftRight, Boxes, Home, Inbox, LayoutDashboard, Repeat2, Shield } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -65,7 +66,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const nav = baseNav;
+  const nav = [
+    ...baseNav,
+    ...(me.role === "admin" ? [{ href: "/dashboard/admin", label: "Admin", icon: Shield }] : []),
+  ];
 
   return (
     <div className="min-h-screen">
@@ -115,6 +119,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               >
                 <item.icon className="h-4 w-4" />
                 {item.label}
+                {item.href === "/dashboard/admin" ? <Badge tone="warning">Admin</Badge> : null}
               </Link>
             );
           })}
