@@ -1,0 +1,17 @@
+[
+  {
+    "title": "v0.1.0",
+    "description": "Primera versión publicable: salud del repo, seguridad y CI.",
+    "state": "open"
+  },
+  {
+    "title": "v0.2.0",
+    "description": "Gestión profesional: docs, plantillas, releases y project board.",
+    "state": "open"
+  },
+  {
+    "title": "v0.3.0",
+    "description": "Producto: multi-repo, adaptadores y madurez de evals.",
+    "state": "open"
+  }
+]
