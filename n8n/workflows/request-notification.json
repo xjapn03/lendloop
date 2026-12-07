@@ -1,0 +1,235 @@
+{
+  "name": "LendLoop — request notification",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop/request-event",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "lendloop-request-webhook",
+      "name": "Webhook — request event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -620,
+        0
+      ],
+      "webhookId": "lendloop-request-event"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst headers = $json.headers ?? {};\nconst getHeader = (name) => {\n  const found = Object.entries(headers).find(([key]) => key.toLowerCase() === name);\n  return found ? found[1] : '';\n};\nconst raw = typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body ?? {});\nconst timestamp = String(getHeader('x-lendloop-timestamp'));\nconst signature = String(getHeader('x-lendloop-signature')).replace(/^sha256=/i, '');\nconst secret = $env.LENDLOOP_INBOUND_SECRET;\nif (!secret) return [{ json: { valid: false, reason: 'missing_secret' } }];\nif (!timestamp || Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300) {\n  return [{ json: { valid: false, reason: 'timestamp_out_of_window' } }];\n}\nconst digest = crypto.createHash('sha256').update(raw).digest('hex');\nconst canonical = timestamp + '.POST./webhook/lendloop/request-event.' + digest;\nconst expected = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nconst left = Buffer.from(expected, 'hex');\nconst right = Buffer.from(signature, 'hex');\nconst valid = left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);\nif (!valid) return [{ json: { valid: false, reason: 'invalid_signature' } }];\nlet payload;\ntry {\n  payload = JSON.parse(raw);\n} catch {\n  return [{ json: { valid: false, reason: 'invalid_json' } }];\n}\nif (!payload?.recipient?.email || !payload?.eventId) {\n  return [{ json: { valid: false, reason: 'missing_required_fields' } }];\n}\nreturn [{ json: { valid: true, payload } }];"
+      },
+      "id": "lendloop-request-verify",
+      "name": "Verify HMAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "lendloop-request-if",
+      "name": "Signature valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "responseCode": 401,
+        "responseBody": "={{ JSON.stringify({ error: $json.reason ?? \"invalid_signature\" }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "lendloop-request-401",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        80,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
+        "toEmail": "={{ $json.payload.recipient.email }}",
+        "subject": "={{ $json.payload.eventType === \"request.created\" ? \"New LendLoop request: \" + $json.payload.request.toolName : \"LendLoop update: \" + $json.payload.request.status }}",
+        "emailFormat": "text",
+        "text": "=Hello {{ $json.payload.recipient.name }},\n\n{{ $json.payload.actor.name }} triggered \"{{ $json.payload.eventType }}\" for {{ $json.payload.request.toolName }} ({{ $json.payload.request.category }}).\n\nDates: {{ $json.payload.request.startDate }} to {{ $json.payload.request.endDate }}\nStatus: {{ $json.payload.request.status }}\n\nOpen LendLoop: {{ $env.LENDLOOP_APP_URL }}/dashboard\n\nThis message was sent by an automated LendLoop workflow.",
+        "options": {}
+      },
+      "id": "lendloop-request-email",
+      "name": "Send notification email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        80,
+        -40
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_N8N_SMTP_CREDENTIAL_ID",
+          "name": "LendLoop SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "responseCode": 500,
+        "responseBody": "={{ JSON.stringify({ error: \"notification_failed\" }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "lendloop-request-500",
+      "name": "Respond 500",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "responseCode": 200,
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "lendloop-request-200",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        -40
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook — request event": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC": {
+      "main": [
+        [
+          {
+            "node": "Signature valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid?": {
+      "main": [
+        [
+          {
+            "node": "Send notification email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send notification email": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 500",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "tags": []
+}
