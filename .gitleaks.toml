@@ -1,0 +1,13 @@
+title = "LendLoop secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example env files and docs contain placeholders only."
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''^deploy/\.env\.example$''',
+  '''^n8n/\.env\.example$''',
+  '''^docs/''',
+]
