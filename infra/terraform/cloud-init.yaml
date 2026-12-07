@@ -1,0 +1,41 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+timezone: UTC
+
+write_files:
+  - path: /etc/docker/daemon.json
+    owner: root:root
+    permissions: "0644"
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "10m", "max-file": "3" }
+      }
+
+  - path: /etc/sysctl.d/99-lendloop.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      vm.swappiness=10
+      vm.overcommit_memory=1
+
+runcmd:
+  - apt-get install -y curl ca-certificates git ufw fail2ban unattended-upgrades
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker ubuntu
+  - systemctl enable --now docker
+  - systemctl enable --now fail2ban
+  - mkdir -p /opt/lendloop
+  - chown ubuntu:ubuntu /opt/lendloop
+  - fallocate -l 2G /swapfile
+  - chmod 600 /swapfile
+  - mkswap /swapfile
+  - swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - sysctl --system
+  - ufw allow OpenSSH
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw --force enable
+  - systemctl restart docker
