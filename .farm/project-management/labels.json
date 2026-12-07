@@ -1,0 +1,97 @@
+[
+  {
+    "name": "type: feature",
+    "color": "a2eeef",
+    "description": "Nueva capacidad o mejora funcional."
+  },
+  { "name": "type: bug", "color": "d73a4a", "description": "Fallo reproducible." },
+  { "name": "type: docs", "color": "0075ca", "description": "Documentación, reglas o plantillas." },
+  {
+    "name": "type: chore",
+    "color": "cfd3d7",
+    "description": "Mantenimiento sin cambio funcional."
+  },
+  {
+    "name": "type: refactor",
+    "color": "5319e7",
+    "description": "Reestructuración sin cambiar comportamiento."
+  },
+  { "name": "type: test", "color": "bfd4f2", "description": "Pruebas y evals." },
+  {
+    "name": "type: security",
+    "color": "b60205",
+    "description": "Seguridad, secretos o supply chain."
+  },
+  { "name": "type: performance", "color": "fbca04", "description": "Rendimiento y eficiencia." },
+
+  { "name": "area: core", "color": "1d76db", "description": "Reglas siempre activas en core/." },
+  { "name": "area: profiles", "color": "0e8a16", "description": "Perfiles por stack." },
+  { "name": "area: skills", "color": "5319e7", "description": "Skills y referencias." },
+  { "name": "area: agents", "color": "6f42c1", "description": "Roles de agentes." },
+  { "name": "area: workflows", "color": "0052cc", "description": "Flujos de trabajo." },
+  {
+    "name": "area: templates",
+    "color": "1d76db",
+    "description": "Plantillas de documentos y proyecto."
+  },
+  { "name": "area: tools", "color": "006b75", "description": "farm.py, farm_mcp.py y scripts." },
+  { "name": "area: index", "color": "006b75", "description": "Índice SQLite, FTS5 y embeddings." },
+  { "name": "area: mcp", "color": "8a2be2", "description": "Catálogo y política de MCPs." },
+  { "name": "area: adapters", "color": "1d76db", "description": "Targets de sync por IDE/agente." },
+  {
+    "name": "area: governance",
+    "color": "0e8a16",
+    "description": "Gobierno del conocimiento y releases."
+  },
+  { "name": "area: ci", "color": "24292e", "description": "CI, Actions, Dependabot y seguridad." },
+  { "name": "area: docs", "color": "0075ca", "description": "Documentación para humanos." },
+  {
+    "name": "area: multi-repo",
+    "color": "006b75",
+    "description": "Registro y operación de varios proyectos."
+  },
+
+  { "name": "priority: p0", "color": "b60205", "description": "Bloqueante o riesgo alto." },
+  {
+    "name": "priority: p1",
+    "color": "d93f0b",
+    "description": "Importante para el siguiente release."
+  },
+  { "name": "priority: p2", "color": "fbca04", "description": "Mejora planificada." },
+  { "name": "priority: p3", "color": "c2e0c6", "description": "Nice to have." },
+
+  { "name": "status: triage", "color": "ededed", "description": "Pendiente de clasificación." },
+  {
+    "name": "status: needs-info",
+    "color": "d4c5f9",
+    "description": "Falta información del reportero."
+  },
+  { "name": "status: ready", "color": "0e8a16", "description": "Listo para implementar." },
+  { "name": "status: in-progress", "color": "fbca04", "description": "En implementación." },
+  {
+    "name": "status: blocked",
+    "color": "b60205",
+    "description": "Bloqueado por dependencia o gate."
+  },
+  { "name": "status: review", "color": "1d76db", "description": "En revisión." },
+
+  { "name": "size: xs", "color": "c2e0c6", "description": "Menos de 1 hora." },
+  { "name": "size: s", "color": "0e8a16", "description": "1–4 horas." },
+  { "name": "size: m", "color": "fbca04", "description": "1 día." },
+  { "name": "size: l", "color": "d93f0b", "description": "2–3 días; dividir si es posible." },
+  { "name": "size: xl", "color": "b60205", "description": "Más de 3 días; requiere desglose." },
+
+  {
+    "name": "kind: rule-proposal",
+    "color": "6f42c1",
+    "description": "Propuesta de regla, perfil o skill."
+  },
+  {
+    "name": "kind: mcp-adoption",
+    "color": "8a2be2",
+    "description": "Adopción de un MCP o plugin."
+  },
+  { "name": "kind: breaking-change", "color": "b60205", "description": "Cambio incompatible." },
+  { "name": "good first issue", "color": "7057ff", "description": "Apto para empezar." },
+  { "name": "help wanted", "color": "008672", "description": "Se busca ayuda externa." }
+]

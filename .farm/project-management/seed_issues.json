@@ -1,0 +1,50 @@
+[
+  {
+    "title": "P0: verificar bootstrap de GitHub y branch protection",
+    "labels": ["area: governance", "area: ci", "priority: p0", "status: ready", "size: s"],
+    "milestone": "v0.1.0",
+    "body": "Revisar que labels, milestones, project board y branch protection quedaron aplicados.\n\n- [ ] Labels creados.\n- [ ] Milestones creados.\n- [ ] Project con campos y vistas.\n- [ ] Branch protection: PR + `validate` + linear history.\n- [ ] Wiki deshabilitada o con política."
+  },
+  {
+    "title": "P1: publicar v0.1.0 con tag y release notes",
+    "labels": ["area: governance", "priority: p1", "status: ready", "size: s"],
+    "milestone": "v0.1.0",
+    "body": "Cerrar el primer release.\n\n- [ ] `CHANGELOG.md` actualizado.\n- [ ] `VERSION` y `pyproject.toml` alineados.\n- [ ] Tag `v0.1.0` firmado.\n- [ ] Release con notas y SBOM opcional."
+  },
+  {
+    "title": "P1: project board con campos y vistas",
+    "labels": ["area: governance", "priority: p1", "status: ready", "size: m"],
+    "milestone": "v0.2.0",
+    "body": "Configurar GitHub Projects.\n\n- Campos: Status, Priority, Area, Type, Size.\n- Vistas: Roadmap, Current, Triage, P0/P1.\n- Automatización: issue abierta -> Triage; PR -> Review; merge -> Done."
+  },
+  {
+    "title": "P2: adaptadores Windsurf, Continue, Aider y JetBrains",
+    "labels": ["area: adapters", "priority: p2", "status: triage", "size: l"],
+    "milestone": "v0.3.0",
+    "body": "Añadir targets con formato verificado y tests de conformidad. Documentar versión probada y límites."
+  },
+  {
+    "title": "P2: scoring de evals y conteo real de tokens",
+    "labels": ["area: tools", "area: index", "priority: p2", "status: triage", "size: l"],
+    "milestone": "v0.3.0",
+    "body": "Añadir rúbricas, scoring automático opcional y conteo de tokens real (no estimación por caracteres)."
+  },
+  {
+    "title": "P2: índice incremental por archivo",
+    "labels": ["area: index", "priority: p2", "status: triage", "size: l"],
+    "milestone": "v0.3.0",
+    "body": "Evitar reconstrucción completa. Detectar archivos cambiados, actualizar chunks y conservar embeddings por hash."
+  },
+  {
+    "title": "P2: ampliar falsehoods (IDs, URLs, redes, archivos, i18n)",
+    "labels": ["area: skills", "priority: p2", "status: triage", "size: m"],
+    "milestone": "v0.3.0",
+    "body": "Nuevos dominios con reglas verificables y evals golden. Entrar por inbox y revisión humana."
+  },
+  {
+    "title": "P2: endurecer operación multi-repo",
+    "labels": ["area: multi-repo", "priority: p2", "status: triage", "size: m"],
+    "milestone": "v0.3.0",
+    "body": "Probar `farm.py projects`/`status` en repos reales; validar versión de granja fijada y `sync --check` en CI de cada proyecto."
+  }
+]
