@@ -1,0 +1,60 @@
+{
+  "name": "lendloop",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "convex:dev": "convex dev",
+    "convex:deploy": "convex deploy",
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "workflows:generate": "node scripts/generate-n8n-workflows.mjs",
+    "workflows:check": "node scripts/check-workflow-secrets.mjs"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.12.2",
+    "@radix-ui/react-dialog": "^1.3.4",
+    "@radix-ui/react-select": "^2.4.4",
+    "clsx": "^2.1.1",
+    "convex": "^1.51.1",
+    "lucide-react": "^1.88.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@clerk/testing": "^2.3.15",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "convex-test": "^0.0.76",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.1",
+    "eslint-config-prettier": "^10.1.9",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.10.2",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "ws": "8.23.1"
+  },
+  "description": "LendLoop \u2014 a neighborhood tool-lending board with automated n8n workflows.",
+  "license": "MIT"
+}
