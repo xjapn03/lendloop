@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
 import type * as automation from "../automation.js";
 import type * as http from "../http.js";
 import type * as lib_audit from "../lib/audit.js";
@@ -30,6 +31,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
   automation: typeof automation;
   http: typeof http;
   "lib/audit": typeof lib_audit;
