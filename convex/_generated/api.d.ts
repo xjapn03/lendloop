@@ -14,6 +14,8 @@ import type * as lib_constants from "../lib/constants.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_validation from "../lib/validation.js";
+import type * as seed from "../seed.js";
+import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
 import type {
@@ -29,6 +31,8 @@ declare const fullApi: ApiFromModules<{
   "lib/dates": typeof lib_dates;
   "lib/errors": typeof lib_errors;
   "lib/validation": typeof lib_validation;
+  seed: typeof seed;
+  tools: typeof tools;
   users: typeof users;
 }>;
 
