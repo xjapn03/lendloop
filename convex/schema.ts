@@ -80,12 +80,16 @@ export default defineSchema({
     status: automationStatusValidator,
     attempts: v.number(),
     lastError: v.optional(v.string()),
+    leaseToken: v.optional(v.string()),
+    leaseUntil: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_key", ["idempotencyKey"])
     .index("by_request", ["requestId"])
-    .index("by_loan", ["loanId"]),
+    .index("by_loan", ["loanId"])
+    .index("by_status", ["status"])
+    .index("by_status_lease", ["status", "leaseUntil"]),
 
   auditLogs: defineTable({
     actorId: v.optional(v.id("users")),

@@ -8,6 +8,7 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { daysBetween, isValidDateOnly } from "./lib/dates";
+import { MAX_NOTIFICATION_ATTEMPTS, NOTIFICATION_LEASE_MS } from "./lib/constants";
 import { fail } from "./lib/errors";
 import { signRequest } from "./lib/hmac";
 import { automationStatusValidator } from "./lib/validators";
@@ -35,6 +36,7 @@ async function upsertAutomationEvent(
       status: input.status,
       attempts: Math.max(existing.attempts, input.attempts),
       lastError: input.lastError,
+      ...(input.status === "processing" ? {} : { leaseToken: undefined, leaseUntil: undefined }),
       updatedAt: now,
     });
     return;
@@ -125,12 +127,19 @@ export const beginNotification = internalMutation({
     const now = Date.now();
 
     if (existing) {
-      if (existing.status === "sent") return { alreadySent: true };
+      if (existing.status === "sent") return { alreadySent: true, processing: false };
+      if (existing.status === "processing" && (existing.leaseUntil ?? 0) > now) {
+        return {
+          alreadySent: false,
+          processing: true,
+          retryAfterMs: (existing.leaseUntil ?? now) - now,
+        };
+      }
       await ctx.db.patch(existing._id, {
         attempts: Math.max(existing.attempts, args.attempt),
         updatedAt: now,
       });
-      return { alreadySent: false };
+      return { alreadySent: false, processing: false };
     }
 
     await ctx.db.insert("automationEvents", {
@@ -142,12 +151,12 @@ export const beginNotification = internalMutation({
       createdAt: now,
       updatedAt: now,
     });
-    return { alreadySent: false };
+    return { alreadySent: false, processing: false };
   },
 });
 
 export const claimNotification = internalMutation({
-  args: { eventKey: v.string() },
+  args: { eventKey: v.string(), deliveryId: v.string() },
   handler: async (ctx, args) => {
     const event = await ctx.db
       .query("automationEvents")
@@ -155,12 +164,48 @@ export const claimNotification = internalMutation({
       .unique();
 
     if (!event) return { proceed: true, status: "untracked" as const };
-    if (event.status === "sent" || event.status === "processing") {
-      return { proceed: false, status: event.status };
+    if (event.status === "sent") return { proceed: false, status: "sent" as const };
+
+    const now = Date.now();
+
+    // The same worker may retry the claim node after a lost response; refresh its
+    // lease instead of treating the retry as a competing delivery.
+    if (event.status === "processing" && event.leaseToken === args.deliveryId) {
+      const leaseUntil = now + NOTIFICATION_LEASE_MS;
+      await ctx.db.patch(event._id, { leaseUntil, updatedAt: now });
+      return { proceed: true, status: "claimed" as const, leaseUntil };
     }
 
-    await ctx.db.patch(event._id, { status: "processing", updatedAt: Date.now() });
-    return { proceed: true, status: "claimed" as const };
+    const leaseActive = event.status === "processing" && (event.leaseUntil ?? 0) > now;
+    if (leaseActive) {
+      return {
+        proceed: false,
+        status: "processing" as const,
+        retryAfterMs: (event.leaseUntil ?? now) - now,
+      };
+    }
+
+    if (event.attempts >= MAX_NOTIFICATION_ATTEMPTS) {
+      await ctx.db.patch(event._id, {
+        status: "failed",
+        lastError: "lease_exhausted",
+        leaseToken: undefined,
+        leaseUntil: undefined,
+        updatedAt: now,
+      });
+      return { proceed: false, status: "failed" as const };
+    }
+
+    const leaseUntil = now + NOTIFICATION_LEASE_MS;
+    await ctx.db.patch(event._id, {
+      status: "processing",
+      attempts: event.attempts + 1,
+      leaseToken: args.deliveryId,
+      leaseUntil,
+      lastError: undefined,
+      updatedAt: now,
+    });
+    return { proceed: true, status: "claimed" as const, leaseUntil };
   },
 });
 
@@ -189,6 +234,17 @@ export const notifyRequestEvent = internalAction({
       attempt,
     });
     if (begin.alreadySent) return;
+    if (begin.processing && begin.retryAfterMs) {
+      await ctx.scheduler.runAfter(
+        begin.retryAfterMs + 1_000,
+        internal.automation.notifyRequestEvent,
+        {
+          ...args,
+          attempt,
+        },
+      );
+      return;
+    }
 
     if (!webhookUrl || !secret) {
       await ctx.runMutation(internal.automation.recordEvent, {
@@ -227,17 +283,53 @@ export const notifyRequestEvent = internalAction({
         signal: AbortSignal.timeout(10_000),
       });
 
+      const responseBody = await response.text();
+      let result: { status?: string; retryAfterMs?: number } | null = null;
+      try {
+        result = JSON.parse(responseBody);
+      } catch {
+        result = null;
+      }
+
       if (!response.ok) {
         throw new Error(`n8n webhook returned HTTP ${response.status}.`);
       }
 
-      await ctx.runMutation(internal.automation.recordEvent, {
-        idempotencyKey,
-        kind: args.eventType,
-        requestId: args.requestId,
-        status: "sent",
-        attempts: attempt,
-      });
+      if (result?.status === "sent") {
+        await ctx.runMutation(internal.automation.recordEvent, {
+          idempotencyKey,
+          kind: args.eventType,
+          requestId: args.requestId,
+          status: "sent",
+          attempts: attempt,
+        });
+        return;
+      }
+
+      if (result?.status === "processing") {
+        const delay = Math.max(1_000, result.retryAfterMs ?? NOTIFICATION_LEASE_MS) + 1_000;
+        if (attempt < MAX_NOTIFICATION_ATTEMPTS) {
+          await ctx.scheduler.runAfter(delay, internal.automation.notifyRequestEvent, {
+            ...args,
+            attempt: attempt + 1,
+          });
+        }
+        return;
+      }
+
+      if (result?.status === "failed") {
+        throw new Error("n8n reported notification_failed.");
+      }
+
+      // A 200 without an explicit outcome is not proof of delivery. Retry after
+      // the lease window so the event cannot be silently marked as sent.
+      if (attempt < MAX_NOTIFICATION_ATTEMPTS) {
+        await ctx.scheduler.runAfter(
+          NOTIFICATION_LEASE_MS + 1_000,
+          internal.automation.notifyRequestEvent,
+          { ...args, attempt: attempt + 1 },
+        );
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown automation error.";
       await ctx.runMutation(internal.automation.recordEvent, {
@@ -249,7 +341,7 @@ export const notifyRequestEvent = internalAction({
         lastError: message.slice(0, 500),
       });
 
-      if (attempt < 3) {
+      if (attempt < MAX_NOTIFICATION_ATTEMPTS) {
         await ctx.scheduler.runAfter(attempt * 30_000, internal.automation.notifyRequestEvent, {
           ...args,
           attempt: attempt + 1,
@@ -379,19 +471,69 @@ export const recordNotificationResult = internalMutation({
     eventKey: v.string(),
     status: v.union(v.literal("sent"), v.literal("failed")),
     error: v.optional(v.string()),
+    leaseToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const event = await ctx.db
       .query("automationEvents")
       .withIndex("by_key", (q) => q.eq("idempotencyKey", args.eventKey))
       .unique();
-    if (!event) return null;
-    if (event.status === "sent") return event;
+    if (!event) return { ignored: false, event: null };
+    if (event.status === "sent") return { ignored: false, event };
+
+    if (args.leaseToken && event.leaseToken && args.leaseToken !== event.leaseToken) {
+      return { ignored: true, event: null };
+    }
+
+    const now = Date.now();
     await ctx.db.patch(event._id, {
       status: args.status,
       lastError: args.status === "failed" ? args.error?.slice(0, 500) : undefined,
-      updatedAt: Date.now(),
+      leaseToken: undefined,
+      leaseUntil: undefined,
+      updatedAt: now,
     });
-    return await ctx.db.get(event._id);
+    return { ignored: false, event: await ctx.db.get(event._id) };
+  },
+});
+
+/**
+ * Recovers notifications whose worker claimed a lease and then disappeared
+ * without writing a result. The event becomes failed with a visible reason and
+ * is retried while attempts remain, so a lost webhook cannot look successful.
+ */
+export const reapStaleNotifications = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const candidates = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_status", (q) => q.eq("status", "processing"))
+      .take(200);
+
+    let reaped = 0;
+    for (const event of candidates) {
+      const leaseUntil = event.leaseUntil ?? event.updatedAt + NOTIFICATION_LEASE_MS;
+      if (leaseUntil > now) continue;
+
+      await ctx.db.patch(event._id, {
+        status: "failed",
+        lastError: "lease_expired",
+        leaseToken: undefined,
+        leaseUntil: undefined,
+        updatedAt: now,
+      });
+      reaped += 1;
+
+      if (event.requestId && event.attempts < MAX_NOTIFICATION_ATTEMPTS) {
+        await ctx.scheduler.runAfter(0, internal.automation.notifyRequestEvent, {
+          requestId: event.requestId,
+          eventType: event.kind,
+          attempt: event.attempts + 1,
+        });
+      }
+    }
+
+    return { reaped };
   },
 });

@@ -115,7 +115,8 @@ Read the full C4 views, request/overdue sequences, and data model in
 - `tools` — owner, name, category, condition, description, soft-delete.
 - `loanRequests` — tool, owner, borrower, date-only range, status, returnedBy.
 - `reminders` — `reminderKey = loanId:date`, status, provider message id.
-- `automationEvents` — idempotency key, status, attempts, last error.
+- `automationEvents` — idempotency key, status, attempts, lease token/until,
+  last error.
 - `auditLogs` — admin and ownership actions, IDs only (no message bodies).
 
 Dates are stored as `YYYY-MM-DD` (date-only), not instants. User-facing “today”
@@ -166,7 +167,14 @@ X-LendLoop-Idempotency-Key: <eventId>   # Convex -> n8n
 ```
 
 The request workflow claims `eventId` before sending and writes the result back;
-the same key is safe to retry.
+the same key is safe to retry. The claim carries a `deliveryId` (the n8n execution
+id) and a 120-second lease. If a worker disappears after claiming, the lease
+expires and a five-minute reaper marks the event `failed` with `lease_expired`
+and retries it while attempts remain. Results include the lease token, so a stale
+worker cannot overwrite a newer attempt. Notifications are therefore
+**at-least-once**: a crash after the provider accepted the email but before the
+result was recorded can produce a rare duplicate, which is visible in the admin
+panel instead of silently losing the notification.
 
 - `path` includes the query string (for example `/automation/overdue?date=…`).
 - Reject timestamps outside 300 seconds.

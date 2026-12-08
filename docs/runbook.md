@@ -24,6 +24,19 @@ docker compose -f /opt/lendloop/compose.yaml logs --tail=200 app
    different dates or a changed `reminderKey`.
 3. Check n8n Executions for retries and the Convex `automationEvents` attempts.
 
+## Notification stuck in `processing`
+
+1. In the admin **Automation** panel (or the Convex dashboard), inspect
+   `automationEvents` for `processing`, `leaseUntil`, and `updatedAt`.
+2. The `reap stale notification leases` cron runs every five minutes. An expired
+   lease becomes `failed` with `lastError = lease_expired` and is retried while
+   attempts are below 5.
+3. Check n8n Executions for the same `eventId`. If the email was delivered but
+   the result write failed, the retry can duplicate it; verify with the recipient
+   before intervening.
+4. After fixing the cause, a manual retry is safe: the event key and lease fence
+   prevent a stale worker from winning.
+
 ## n8n credentials unreadable
 
 The `N8N_ENCRYPTION_KEY` changed or was lost. Restore the key from the secret
