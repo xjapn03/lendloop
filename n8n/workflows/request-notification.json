@@ -7,6 +7,7 @@
         "httpMethod": "POST",
         "path": "lendloop/request-event",
         "responseMode": "responseNode",
+        "authentication": "headerAuth",
         "options": {
           "rawBody": true
         }
@@ -15,6 +16,12 @@
       "name": "Webhook — request event",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_INBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop inbound secret"
+        }
+      },
       "position": [
         -620,
         0
@@ -23,10 +30,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst headers = $json.headers ?? {};\nconst getHeader = (name) => {\n  const found = Object.entries(headers).find(([key]) => key.toLowerCase() === name);\n  return found ? found[1] : '';\n};\nconst raw = typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body ?? {});\nconst timestamp = String(getHeader('x-lendloop-timestamp'));\nconst signature = String(getHeader('x-lendloop-signature')).replace(/^sha256=/i, '');\nconst secret = $env.LENDLOOP_INBOUND_SECRET;\nif (!secret) return [{ json: { valid: false, reason: 'missing_secret' } }];\nif (!timestamp || Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300) {\n  return [{ json: { valid: false, reason: 'timestamp_out_of_window' } }];\n}\nconst digest = crypto.createHash('sha256').update(raw).digest('hex');\nconst canonical = timestamp + '.POST./webhook/lendloop/request-event.' + digest;\nconst expected = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nconst left = Buffer.from(expected, 'hex');\nconst right = Buffer.from(signature, 'hex');\nconst valid = left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);\nif (!valid) return [{ json: { valid: false, reason: 'invalid_signature' } }];\nlet payload;\ntry {\n  payload = JSON.parse(raw);\n} catch {\n  return [{ json: { valid: false, reason: 'invalid_json' } }];\n}\nif (!payload?.recipient?.email || !payload?.eventId) {\n  return [{ json: { valid: false, reason: 'missing_required_fields' } }];\n}\nreturn [{ json: { valid: true, payload } }];"
+        "jsCode": "const crypto = require('crypto');\nconst headers = $json.headers ?? {};\nconst getHeader = (name) => {\n  const found = Object.entries(headers).find(([key]) => key.toLowerCase() === name);\n  return found ? found[1] : '';\n};\nconst raw = typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body ?? {});\nconst timestamp = String(getHeader('x-lendloop-timestamp'));\nconst bodyHash = String(getHeader('x-lendloop-body-sha256')).toLowerCase();\nif (!timestamp || Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300) {\n  return [{ json: { valid: false, reason: 'timestamp_out_of_window' } }];\n}\nconst digest = crypto.createHash('sha256').update(raw).digest('hex');\nif (!bodyHash || bodyHash !== digest) {\n  return [{ json: { valid: false, reason: 'invalid_body_hash' } }];\n}\nlet payload;\ntry {\n  payload = JSON.parse(raw);\n} catch {\n  return [{ json: { valid: false, reason: 'invalid_json' } }];\n}\nif (!payload?.recipient?.email || !payload?.eventId) {\n  return [{ json: { valid: false, reason: 'missing_required_fields' } }];\n}\nreturn [{ json: { valid: true, payload } }];"
       },
       "id": "lendloop-request-verify",
-      "name": "Verify HMAC",
+      "name": "Verify request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -58,7 +65,7 @@
         "options": {}
       },
       "id": "lendloop-request-if",
-      "name": "Signature valid?",
+      "name": "Request valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
@@ -92,10 +99,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $json.payload?.eventId;\nconst deliveryId = String($execution.id || '');\nif (!base || !secret || !eventKey || !deliveryId) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, deliveryId });\nconst path = '/automation/notification-claim';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey, deliveryId } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst eventKey = $json.payload?.eventId;\nconst deliveryId = String($execution.id || '');\nif (!eventKey || !deliveryId) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, deliveryId });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { url: base + '/automation/notification-claim', body, timestamp, bodyHash, eventKey, deliveryId } }];"
       },
       "id": "lendloop-request-sign-claim",
-      "name": "Sign claim",
+      "name": "Prepare claim",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -105,6 +112,8 @@
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -119,8 +128,12 @@
               "value": "={{ $json.timestamp }}"
             },
             {
-              "name": "X-LendLoop-Signature",
-              "value": "=sha256={{ $json.signature }}"
+              "name": "X-LendLoop-Body-SHA256",
+              "value": "={{ $json.bodyHash }}"
+            },
+            {
+              "name": "X-LendLoop-Key-Id",
+              "value": "v1"
             }
           ]
         },
@@ -136,6 +149,12 @@
       "name": "Claim notification",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop outbound secret"
+        }
+      },
       "position": [
         200,
         -40
@@ -178,11 +197,11 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
-        "toEmail": "={{ $('Verify HMAC').first().json.payload.recipient.email }}",
-        "subject": "={{ $('Verify HMAC').first().json.payload.eventType === \"request.created\" ? \"New LendLoop request: \" + $('Verify HMAC').first().json.payload.request.toolName : \"LendLoop update: \" + $('Verify HMAC').first().json.payload.request.status }}",
+        "fromEmail": "LendLoop <notifications@juanperaza.dev>",
+        "toEmail": "={{ $('Verify request').first().json.payload.recipient.email }}",
+        "subject": "={{ $('Verify request').first().json.payload.eventType === \"request.created\" ? \"New LendLoop request: \" + $('Verify request').first().json.payload.request.toolName : \"LendLoop update: \" + $('Verify request').first().json.payload.request.status }}",
         "emailFormat": "text",
-        "text": "=Hello {{ $('Verify HMAC').first().json.payload.recipient.name }},\n\n{{ $('Verify HMAC').first().json.payload.actor.name }} triggered \"{{ $('Verify HMAC').first().json.payload.eventType }}\" for {{ $('Verify HMAC').first().json.payload.request.toolName }} ({{ $('Verify HMAC').first().json.payload.request.category }}).\n\nDates: {{ $('Verify HMAC').first().json.payload.request.startDate }} to {{ $('Verify HMAC').first().json.payload.request.endDate }}\nStatus: {{ $('Verify HMAC').first().json.payload.request.status }}\n\nOpen LendLoop: {{ $env.LENDLOOP_APP_URL }}/dashboard\n\nThis message was sent by an automated LendLoop workflow.",
+        "text": "=Hello {{ $('Verify request').first().json.payload.recipient.name }},\n\n{{ $('Verify request').first().json.payload.actor.name }} triggered \"{{ $('Verify request').first().json.payload.eventType }}\" for {{ $('Verify request').first().json.payload.request.toolName }} ({{ $('Verify request').first().json.payload.request.category }}).\n\nDates: {{ $('Verify request').first().json.payload.request.startDate }} to {{ $('Verify request').first().json.payload.request.endDate }}\nStatus: {{ $('Verify request').first().json.payload.request.status }}\n\nOpen LendLoop: https://lendloop.juanperaza.dev/dashboard\n\nThis message was sent by an automated LendLoop workflow.",
         "options": {}
       },
       "id": "lendloop-request-email",
@@ -206,10 +225,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $('Verify HMAC').first().json.payload?.eventId;\nconst leaseToken = String($execution.id || '');\nif (!base || !secret || !eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, status: 'sent', leaseToken });\nconst path = '/automation/notification-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey, leaseToken } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst eventKey = $('Verify request').first().json.payload?.eventId;\nconst leaseToken = String($execution.id || '');\nif (!eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, status: 'sent', leaseToken });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { url: base + '/automation/notification-result', body, timestamp, bodyHash, eventKey, leaseToken } }];"
       },
       "id": "lendloop-request-sign-sent",
-      "name": "Sign sent result",
+      "name": "Prepare sent result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -219,10 +238,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $('Verify HMAC').first().json.payload?.eventId;\nconst leaseToken = String($execution.id || '');\nif (!base || !secret || !eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];\nconst errorMessage = String($json.error?.message ?? $json.error ?? 'notification_failed').slice(0, 500);\nconst body = JSON.stringify({ eventKey, status: 'failed', error: errorMessage, leaseToken });\nconst path = '/automation/notification-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey, leaseToken } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst eventKey = $('Verify request').first().json.payload?.eventId;\nconst leaseToken = String($execution.id || '');\nif (!eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];\nconst errorMessage = String($json.error?.message ?? $json.error ?? 'notification_failed').slice(0, 500);\nconst body = JSON.stringify({ eventKey, status: 'failed', error: errorMessage, leaseToken });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { url: base + '/automation/notification-result', body, timestamp, bodyHash, eventKey, leaseToken } }];"
       },
       "id": "lendloop-request-sign-failed",
-      "name": "Sign failed result",
+      "name": "Prepare failed result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -232,6 +251,8 @@
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -246,8 +267,12 @@
               "value": "={{ $json.timestamp }}"
             },
             {
-              "name": "X-LendLoop-Signature",
-              "value": "=sha256={{ $json.signature }}"
+              "name": "X-LendLoop-Body-SHA256",
+              "value": "={{ $json.bodyHash }}"
+            },
+            {
+              "name": "X-LendLoop-Key-Id",
+              "value": "v1"
             }
           ]
         },
@@ -263,6 +288,12 @@
       "name": "Write sent result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop outbound secret"
+        }
+      },
       "position": [
         1000,
         -40
@@ -273,6 +304,8 @@
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -287,8 +320,12 @@
               "value": "={{ $json.timestamp }}"
             },
             {
-              "name": "X-LendLoop-Signature",
-              "value": "=sha256={{ $json.signature }}"
+              "name": "X-LendLoop-Body-SHA256",
+              "value": "={{ $json.bodyHash }}"
+            },
+            {
+              "name": "X-LendLoop-Key-Id",
+              "value": "v1"
             }
           ]
         },
@@ -304,6 +341,12 @@
       "name": "Write failed result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop outbound secret"
+        }
+      },
       "position": [
         1000,
         180
@@ -366,29 +409,29 @@
       "main": [
         [
           {
-            "node": "Verify HMAC",
+            "node": "Verify request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Verify HMAC": {
+    "Verify request": {
       "main": [
         [
           {
-            "node": "Signature valid?",
+            "node": "Request valid?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Signature valid?": {
+    "Request valid?": {
       "main": [
         [
           {
-            "node": "Sign claim",
+            "node": "Prepare claim",
             "type": "main",
             "index": 0
           }
@@ -402,7 +445,7 @@
         ]
       ]
     },
-    "Sign claim": {
+    "Prepare claim": {
       "main": [
         [
           {
@@ -446,21 +489,21 @@
       "main": [
         [
           {
-            "node": "Sign sent result",
+            "node": "Prepare sent result",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Sign failed result",
+            "node": "Prepare failed result",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Sign sent result": {
+    "Prepare sent result": {
       "main": [
         [
           {
@@ -471,7 +514,7 @@
         ]
       ]
     },
-    "Sign failed result": {
+    "Prepare failed result": {
       "main": [
         [
           {

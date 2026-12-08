@@ -8,7 +8,7 @@ change the following, in priority order.
 - Move off the single Lightsail host: ALB + ECS Fargate (or App Runner) across two
   AZs, with health checks and autoscaling.
 - Replace the single n8n container with **queue mode** (Redis + workers) and a
-  durable queue/DLQ for notifications. Keep the same HMAC/idempotency contracts.
+  durable queue/DLQ for notifications. Keep the same webhook auth/idempotency contracts.
 - Add a real outbox or event table in Convex with a dispatcher, so a Convex action
   failure cannot lose an event. The current action retries three times and exposes
   failures, which is adequate for the demo.
@@ -23,7 +23,7 @@ change the following, in priority order.
 - CSP with nonces, Trusted Types where feasible, dependency pinning by digest, image
   signing (cosign), SBOM, and automated image scanning.
 - Per-IP and per-user rate limits for requests and webhook calls.
-- Add a secret-version header and dual-accept rotation window for HMAC.
+- Keep the key-id rotation window for webhook secrets (`N8N_TO_CONVEX_SECRETS`).
 - Periodic access review for admin/trusted-lender grants.
 
 ## Data and privacy
