@@ -121,7 +121,7 @@ describe("signed automation HTTP endpoints", () => {
     const tampered = await t.fetch(path, {
       method: "POST",
       headers,
-      body: body.replace("}", ',"tampered":true}'),
+      body: `${body} `,
     });
     expect(tampered.status).toBe(401);
 
