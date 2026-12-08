@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { formatDateOnly } from "@/lib/format";
+import { isOverdue } from "@/convex/lib/dates";
 import { errorMessage } from "@/lib/errors";
 import type { IncomingRequest } from "@/lib/types";
 import { ActivityTimeline } from "@/components/dashboard/activity-timeline";
@@ -67,6 +68,9 @@ export default function IncomingPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={request.status} />
                         <Badge tone="neutral">{request.toolName}</Badge>
+                        {request.status === "approved" && isOverdue(request.endDate) ? (
+                          <Badge tone="danger">Overdue</Badge>
+                        ) : null}
                       </div>
                       <h2 className="mt-2 text-base font-semibold text-stone-900">
                         {formatDateOnly(request.startDate)} → {formatDateOnly(request.endDate)}
