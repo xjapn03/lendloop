@@ -31,9 +31,10 @@ Wait until SES shows **Verified** and both **DKIM** and **MAIL FROM** are
 
 ## 2. Verify the test recipient
 
-While the account is in the SES **sandbox**, it can only send to verified
-addresses. Verify `juan.perazap03@gmail.com` (or the address you will use for the
-demo) from **Verified identities → Create identity → Email address**.
+The account is now out of the SES sandbox, so it can send to unverified
+addresses. If you recreate the account or move to a new one that is still in the
+sandbox, verify `juan.perazap03@gmail.com` (or the address you will use for the
+demo) from **Verified identities → Create identity → Email address** first.
 
 ## 3. Request production access
 
@@ -45,8 +46,10 @@ SES → **Get set up** → **Request production access**:
   for registered users of a neighborhood tool-lending app; no marketing; low
   volume; bounce and complaint handling through the SES suppression list.
 
-Until the request is approved, only verified recipients receive mail. The demo
-works with the verified personal address; real borrowers need production access.
+**Status: approved** (AWS case `179676559800034`, review `GRANTED`). Production
+sending is enabled with a quota of 50,000 messages per 24 hours at 14 messages per
+second. Unverified recipients now receive mail; no per-recipient identity is
+required.
 
 ## 4. Create SMTP credentials
 

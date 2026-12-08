@@ -16,8 +16,8 @@ TypeScript**.
 > instance are configured (issuer `https://clerk.lendloop.juanperaza.dev`); the
 > public board is seeded, the authenticated dashboard is verified with Playwright,
 > and the n8n request/overdue workflows are active (SMTP uses Amazon SES in
-> `us-east-2` with a verified `juanperaza.dev` identity and a custom MAIL FROM; the
-> demo alert address receives real mail while the account is in the SES sandbox). Deploys are built and shipped by
+> `us-east-2` with a verified `juanperaza.dev` identity and a custom MAIL FROM; SES
+> production access is granted, so mail reaches unverified recipients). Deploys are built and shipped by
 > the `Deploy` GitHub Actions workflow (GHCR → Lightsail). Sign up with the email in
 > `ADMIN_EMAILS` to get the Admin tab. See
 > [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
