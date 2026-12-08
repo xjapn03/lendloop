@@ -26,8 +26,9 @@ from `n8n/workflows/`.
 Create **one** SMTP credential named `LendLoop SMTP`:
 
 - Local: host `mailpit`, port `1025`, no TLS, no auth.
-- Production: Resend/Brevo/SES SMTP credentials, or Gmail app password if you
-  accept the deliverability and quota tradeoffs.
+- Production: Amazon SES SMTP in `us-east-2` (host
+  `email-smtp.us-east-2.amazonaws.com`, port `587`). See
+  [`docs/SES-SETUP.md`](../docs/SES-SETUP.md).
 
 After importing, open each email node and select the `LendLoop SMTP` credential.
 The JSON uses `REPLACE_WITH_N8N_SMTP_CREDENTIAL_ID` on purpose; do not commit the
