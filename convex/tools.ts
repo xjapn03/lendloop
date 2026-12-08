@@ -6,6 +6,7 @@ import { assertToolOwner, getOrCreateUser, requireUser } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { overlaps, todayUtc } from "./lib/dates";
 import { toolInputSchema, type ToolInput } from "./lib/validation";
+import { toolCategoryValidator, toolConditionValidator } from "./lib/validators";
 
 function parseToolInput(input: ToolInput): ToolInput {
   const parsed = toolInputSchema.safeParse(input);
@@ -114,16 +115,8 @@ export const get = query({
 export const create = mutation({
   args: {
     name: v.string(),
-    category: v.union(
-      v.literal("power-tools"),
-      v.literal("garden"),
-      v.literal("kitchen"),
-      v.literal("camping"),
-      v.literal("automotive"),
-      v.literal("electronics"),
-      v.literal("other"),
-    ),
-    condition: v.union(v.literal("new"), v.literal("good"), v.literal("fair"), v.literal("worn")),
+    category: toolCategoryValidator,
+    condition: toolConditionValidator,
     description: v.string(),
   },
   handler: async (ctx, args) => {
@@ -151,16 +144,8 @@ export const update = mutation({
   args: {
     toolId: v.id("tools"),
     name: v.string(),
-    category: v.union(
-      v.literal("power-tools"),
-      v.literal("garden"),
-      v.literal("kitchen"),
-      v.literal("camping"),
-      v.literal("automotive"),
-      v.literal("electronics"),
-      v.literal("other"),
-    ),
-    condition: v.union(v.literal("new"), v.literal("good"), v.literal("fair"), v.literal("worn")),
+    category: toolCategoryValidator,
+    condition: toolConditionValidator,
     description: v.string(),
   },
   handler: async (ctx, args) => {

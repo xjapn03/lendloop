@@ -162,7 +162,9 @@ curl -fsS https://n8n.example.com/healthz
 ## 6. Operations
 
 - Weekly Lightsail snapshot; export Convex data and `pg_dump` n8n Postgres.
-- CloudWatch agent or UptimeRobot for availability; Sentry for app errors.
+- CloudWatch agent or UptimeRobot for availability; structured logs, `/api/health`,
+  and the admin automation log for failures. Add Sentry/Datadog only if you adopt
+  and configure them.
 - Rotate HMAC secrets with a dual-accept window.
 - Patch the host monthly; `docker compose pull` for image updates.
 - Rollback: deploy the previous image tag and `docker compose up -d`. The demo
