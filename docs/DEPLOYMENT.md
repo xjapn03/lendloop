@@ -10,8 +10,12 @@ Estimated cost: **~$14–15/month** plus an optional domain.
 - n8n: <https://n8n.13.184.65.44.sslip.io/healthz>
 - Instance: Lightsail `small_2_0`, Ubuntu 24.04, `us-east-2`, static IP `13.184.65.44`
 - Budget: `LendLoopMonthly`, $20/month, alerts at 80% actual and 100% forecasted
-- Remaining: a Clerk production instance + Convex production deployment; until then
-  the public board is empty and the dashboard shows the setup notice
+- Data: Convex production deployment `colorless-cat-417` with demo tools seeded
+- Auth: Clerk development instance with a `convex` JWT template; the dashboard and
+  a signed-in Playwright run are verified. Sign up with the email in `ADMIN_EMAILS`
+  to receive the Admin role.
+- n8n: the instance is live and healthy; import the workflows and add the SMTP
+  credential in the n8n UI to enable outbound email.
 
 ## AWS Builder credits
 
