@@ -163,8 +163,33 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The public smoke test runs without Clerk. The authenticated spec is skipped unless
-`E2E_CLERK_USER_EMAIL` is configured.
+The public smoke test runs without Clerk. The authenticated specs need a Clerk
+test instance and two existing test users:
+
+```bash
+export E2E_CLERK_OWNER_EMAIL=owner-test@example.com
+export E2E_CLERK_BORROWER_EMAIL=borrower-test@example.com
+export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=...
+export CLERK_SECRET_KEY=...
+export NEXT_PUBLIC_CONVEX_URL=...
+export NEXT_PUBLIC_CONVEX_SITE_URL=...
+```
+
+`e2e/loan-flow.spec.ts` signs in as both users, creates a listing, requests it,
+approves it, verifies the borrower cannot mark it returned, and has the owner
+return it. It skips when the two emails or Clerk keys are missing. The `E2E`
+GitHub Actions workflow runs the same specs against a dedicated test deployment;
+set the same secrets/variables and `E2E_REQUIRED=true` to make missing
+configuration fail the job instead of skipping.
+
+### n8n end-to-end flow
+
+`npm run test:e2e:n8n` starts `n8n/compose.yaml` (n8n, Postgres, Mailpit), imports
+the generated workflows and Header Auth/SMTP credentials, and runs a fake Convex
+HTTP server on `3211`. It triggers the request notification webhook and the
+overdue workflow (via the Manual trigger), then asserts the claim/result calls
+and the delivered Mailpit messages. It needs Docker/Podman and no secrets. The
+`E2E n8n` GitHub Actions workflow runs it nightly.
 
 ## Troubleshooting
 
