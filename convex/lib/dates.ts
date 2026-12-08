@@ -11,6 +11,35 @@ export function todayUtc(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
+const DEFAULT_TIME_ZONE = "America/Bogota";
+
+/**
+ * The app stores date-only values. User-facing "today" must follow the
+ * neighborhood's timezone, not UTC, or a request made in the evening in
+ * Bogotá looks like it starts in the past.
+ */
+export function appTimeZone(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_TIMEZONE?.trim() ||
+    process.env.APP_TIMEZONE?.trim() ||
+    DEFAULT_TIME_ZONE
+  );
+}
+
+export function todayInAppZone(now: Date = new Date(), timeZone: string = appTimeZone()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const values: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") values[part.type] = part.value;
+  }
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 export function compareDateOnly(left: string, right: string): number {
   return left.localeCompare(right);
 }
@@ -33,7 +62,7 @@ export function daysBetween(start: string, end: string): number {
 export function validateDateRange(
   startDate: string,
   endDate: string,
-  today: string = todayUtc(),
+  today: string = todayInAppZone(),
 ): string | null {
   if (!isValidDateOnly(startDate) || !isValidDateOnly(endDate)) {
     return "Dates must use the YYYY-MM-DD format.";
@@ -51,6 +80,6 @@ export function validateDateRange(
   return null;
 }
 
-export function isOverdue(endDate: string, today: string = todayUtc()): boolean {
+export function isOverdue(endDate: string, today: string = todayInAppZone()): boolean {
   return compareDateOnly(endDate, today) < 0;
 }

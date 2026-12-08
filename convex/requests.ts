@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { audit } from "./lib/audit";
-import { assertParticipant, getOrCreateUser, requireAdmin, requireUser } from "./lib/auth";
+import { getOrCreateUser, requireAdmin, requireUser } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { overlaps } from "./lib/dates";
 import { scheduleRequestNotification } from "./lib/notifications";
@@ -197,7 +197,9 @@ export const markReturned = mutation({
     const user = await requireUser(ctx);
     const request = await ctx.db.get(args.requestId);
     if (!request) fail("NOT_FOUND", "This request no longer exists.");
-    assertParticipant(user._id, request.ownerId, request.borrowerId);
+    if (user.role !== "admin" && request.ownerId !== user._id) {
+      fail("FORBIDDEN", "Only the tool owner or an admin can mark this loan as returned.");
+    }
     if (request.status === "returned") return;
     if (request.status !== "approved") {
       fail("CONFLICT", "Only approved loans can be marked as returned.");

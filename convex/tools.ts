@@ -4,9 +4,10 @@ import { mutation, query } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { assertToolOwner, getOrCreateUser, requireUser } from "./lib/auth";
 import { fail } from "./lib/errors";
-import { overlaps, todayUtc } from "./lib/dates";
+import { overlaps, todayInAppZone } from "./lib/dates";
 import { toolInputSchema, type ToolInput } from "./lib/validation";
 import { toolCategoryValidator, toolConditionValidator } from "./lib/validators";
+import { removeToolCascade } from "./lib/toolLifecycle";
 
 function parseToolInput(input: ToolInput): ToolInput {
   const parsed = toolInputSchema.safeParse(input);
@@ -39,7 +40,7 @@ async function pendingForTool(
 export const listPublic = query({
   args: {},
   handler: async (ctx) => {
-    const today = todayUtc();
+    const today = todayInAppZone();
     const tools = await ctx.db
       .query("tools")
       .withIndex("by_deleted", (q) => q.eq("isDeleted", false))
@@ -64,7 +65,7 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const today = todayUtc();
+    const today = todayInAppZone();
     const tools = await ctx.db
       .query("tools")
       .withIndex("by_deleted", (q) => q.eq("isDeleted", false))
@@ -99,7 +100,7 @@ export const get = query({
     if (!tool || tool.isDeleted) fail("NOT_FOUND", "This tool no longer exists.");
     const owner = await ctx.db.get(tool.ownerId);
     const approved = await approvedForTool(ctx, tool._id);
-    const today = todayUtc();
+    const today = todayInAppZone();
     return {
       ...tool,
       ownerName: owner?.name ?? "Neighbor",
@@ -172,18 +173,10 @@ export const remove = mutation({
     if (!tool || tool.isDeleted) fail("NOT_FOUND", "This tool no longer exists.");
     if (user.role !== "admin") assertToolOwner(user._id, tool.ownerId);
 
-    const now = Date.now();
-    await ctx.db.patch(tool._id, { isDeleted: true, deletedAt: now, updatedAt: now });
-    const pending = await pendingForTool(ctx, tool._id);
-    for (const request of pending) {
-      await ctx.db.patch(request._id, { status: "cancelled", updatedAt: now });
-    }
-    await audit(ctx, {
-      actorId: user._id,
-      action: user.role === "admin" ? "tool.removed_by_admin" : "tool.removed",
-      entityType: "tools",
-      entityId: tool._id,
-      metadata: { cancelledRequests: String(pending.length) },
+    await removeToolCascade(ctx, {
+      actor: user,
+      tool,
+      force: user.role === "admin",
     });
   },
 });
@@ -197,7 +190,7 @@ export const myListings = query({
       .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
       .take(200);
 
-    const today = todayUtc();
+    const today = todayInAppZone();
     return await Promise.all(
       tools
         .filter((tool) => !tool.isDeleted)

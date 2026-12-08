@@ -49,7 +49,10 @@ describe("loan lifecycle", () => {
     await expect(
       borrower.mutation(api.requests.create, { toolId, startDate: start, endDate: end }),
     ).rejects.toThrow(/already booked/);
-    await borrower.mutation(api.requests.markReturned, { requestId });
+    await expect(
+      borrower.mutation(api.requests.markReturned, { requestId }),
+    ).rejects.toThrow(/owner or an admin/);
+    await owner.mutation(api.requests.markReturned, { requestId });
 
     const mine = await borrower.query(api.requests.listMine, {});
     expect(mine[0]?.status).toBe("returned");

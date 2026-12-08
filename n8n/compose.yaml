@@ -36,8 +36,8 @@ services:
       N8N_PORT: "5678"
       N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
       WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
-      GENERIC_TIMEZONE: UTC
-      TZ: UTC
+      GENERIC_TIMEZONE: ${LENDLOOP_TIMEZONE:-America/Bogota}
+      TZ: ${LENDLOOP_TIMEZONE:-America/Bogota}
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"

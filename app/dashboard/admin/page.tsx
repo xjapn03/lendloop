@@ -219,7 +219,7 @@ export default function AdminPage() {
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={`Remove ${removing?.name ?? "this listing"}?`}
-        description="The listing is soft-deleted, pending requests are cancelled, and the action is recorded in the audit log."
+        description="The listing is soft-deleted, pending requests are cancelled, and approved loans are cancelled and their borrowers notified. The action is recorded in the audit log."
         confirmLabel="Remove listing"
         destructive
         busy={busyTool}

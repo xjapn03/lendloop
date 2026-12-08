@@ -95,13 +95,3 @@ export async function getOrCreateUser(ctx: MutationCtx): Promise<Doc<"users">> {
 export function assertToolOwner(userId: Id<"users">, ownerId: Id<"users">): void {
   if (userId !== ownerId) fail("FORBIDDEN", "You can only change your own listings.");
 }
-
-export function assertParticipant(
-  userId: Id<"users">,
-  ownerId: Id<"users">,
-  borrowerId: Id<"users">,
-): void {
-  if (userId !== ownerId && userId !== borrowerId) {
-    fail("FORBIDDEN", "You are not part of this request.");
-  }
-}

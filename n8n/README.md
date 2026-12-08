@@ -46,6 +46,8 @@ The Code nodes read:
 - `LENDLOOP_INBOUND_SECRET` — verifies Convex → n8n webhooks.
 - `LENDLOOP_OUTBOUND_SECRET` — signs n8n → Convex requests.
 - `CONVEX_SITE_URL` — Convex HTTP actions base URL (`*.convex.site`).
+- `LENDLOOP_TIMEZONE` — the zone used to compute the overdue date (default
+  `America/Bogota`).
 - `LENDLOOP_APP_URL`, `LENDLOOP_FROM_EMAIL`, `LENDLOOP_ALERT_EMAIL`.
 
 In Convex, set the matching values:
