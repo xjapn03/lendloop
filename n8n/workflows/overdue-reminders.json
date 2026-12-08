@@ -14,7 +14,7 @@
         }
       },
       "id": "lendloop-overdue-schedule",
-      "name": "Daily 08:00 UTC",
+      "name": "Daily 08:00 America/Bogota",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -24,7 +24,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nif (!base || !secret) return [{ json: { error: 'missing_configuration' } }];\nconst date = new Date().toISOString().slice(0, 10);\nconst path = '/automation/overdue?date=' + encodeURIComponent(date);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update('').digest('hex');\nconst canonical = timestamp + '.GET.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { date, url: base + path, timestamp, signature } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nif (!base || !secret) return [{ json: { error: 'missing_configuration' } }];\nconst tz = $env.LENDLOOP_TIMEZONE || 'America/Bogota';\nconst date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst path = '/automation/overdue?date=' + encodeURIComponent(date);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update('').digest('hex');\nconst canonical = timestamp + '.GET.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { date, url: base + path, timestamp, signature } }];"
       },
       "id": "lendloop-overdue-sign-get",
       "name": "Sign overdue request",
@@ -193,7 +193,7 @@
     }
   ],
   "connections": {
-    "Daily 08:00 UTC": {
+    "Daily 08:00 America/Bogota": {
       "main": [
         [
           {

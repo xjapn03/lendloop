@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { todayUtc } from "@/convex/lib/dates";
+import { todayInAppZone } from "@/convex/lib/dates";
 import { requestInputSchema } from "@/convex/lib/validation";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,8 @@ export function RequestDialog({
   onCreated?: () => void;
 }) {
   const createRequest = useMutation(api.requests.create);
-  const [startDate, setStartDate] = useState(todayUtc());
-  const [endDate, setEndDate] = useState(todayUtc());
+  const [startDate, setStartDate] = useState(todayInAppZone());
+  const [endDate, setEndDate] = useState(todayInAppZone());
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +82,7 @@ export function RequestDialog({
             <Input
               id="request-start"
               type="date"
-              min={todayUtc()}
+              min={todayInAppZone()}
               value={startDate}
               onChange={(event) => setStartDate(event.target.value)}
               required

@@ -229,6 +229,7 @@ export const prepareOverdue = internalMutation({
         ctx.db.get(loan.toolId),
         ctx.db.get(loan.borrowerId),
       ]);
+      if (!tool || tool.isDeleted) continue;
       if (!borrower?.email) continue;
 
       if (!existing) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { CalendarDays, ChevronDown, ChevronUp, RotateCcw, XCircle } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -22,7 +22,6 @@ import { LoadingBlock } from "@/components/ui/spinner";
 export default function MyRequestsPage() {
   const requests = useQuery(api.requests.listMine);
   const cancelRequest = useMutation(api.requests.cancel);
-  const markReturned = useMutation(api.requests.markReturned);
   const [expanded, setExpanded] = useState<Id<"loanRequests"> | null>(null);
   const [busyId, setBusyId] = useState<Id<"loanRequests"> | null>(null);
 
@@ -100,21 +99,9 @@ export default function MyRequestsPage() {
                         </Button>
                       ) : null}
                       {request.status === "approved" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busyId === request._id}
-                          onClick={() =>
-                            void run(
-                              () => markReturned({ requestId: request._id }),
-                              request,
-                              "Loan marked as returned",
-                            )
-                          }
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Mark returned
-                        </Button>
+                        <p className="self-center text-xs text-stone-500">
+                          The owner confirms the return.
+                        </p>
                       ) : null}
                       <Button
                         variant="ghost"
