@@ -43,10 +43,12 @@ export const notificationResultSchema = z.object({
   eventKey: z.string().min(1).max(300),
   status: z.enum(["sent", "failed"]),
   error: z.string().max(500).optional(),
+  leaseToken: z.string().min(1).max(200).optional(),
 });
 
 export const claimNotificationSchema = z.object({
   eventKey: z.string().min(1).max(300),
+  deliveryId: z.string().min(1).max(200),
 });
 
 export const overdueQuerySchema = z.object({

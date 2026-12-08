@@ -92,7 +92,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $json.payload?.eventId;\nif (!base || !secret || !eventKey) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey });\nconst path = '/automation/notification-claim';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $json.payload?.eventId;\nconst deliveryId = String($execution.id || '');\nif (!base || !secret || !eventKey || !deliveryId) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, deliveryId });\nconst path = '/automation/notification-claim';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey, deliveryId } }];"
       },
       "id": "lendloop-request-sign-claim",
       "name": "Sign claim",
@@ -206,7 +206,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $('Verify HMAC').first().json.payload?.eventId;\nif (!base || !secret || !eventKey) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, status: 'sent' });\nconst path = '/automation/notification-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $('Verify HMAC').first().json.payload?.eventId;\nconst leaseToken = String($execution.id || '');\nif (!base || !secret || !eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({ eventKey, status: 'sent', leaseToken });\nconst path = '/automation/notification-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey, leaseToken } }];"
       },
       "id": "lendloop-request-sign-sent",
       "name": "Sign sent result",
@@ -219,7 +219,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $('Verify HMAC').first().json.payload?.eventId;\nif (!base || !secret || !eventKey) return [{ json: { error: 'missing_configuration' } }];\nconst errorMessage = String($json.error?.message ?? $json.error ?? 'notification_failed').slice(0, 500);\nconst body = JSON.stringify({ eventKey, status: 'failed', error: errorMessage });\nconst path = '/automation/notification-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst eventKey = $('Verify HMAC').first().json.payload?.eventId;\nconst leaseToken = String($execution.id || '');\nif (!base || !secret || !eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];\nconst errorMessage = String($json.error?.message ?? $json.error ?? 'notification_failed').slice(0, 500);\nconst body = JSON.stringify({ eventKey, status: 'failed', error: errorMessage, leaseToken });\nconst path = '/automation/notification-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, eventKey, leaseToken } }];"
       },
       "id": "lendloop-request-sign-failed",
       "name": "Sign failed result",
@@ -315,7 +315,7 @@
     {
       "parameters": {
         "responseCode": 500,
-        "responseBody": "={{ JSON.stringify({ error: \"notification_failed\" }) }}",
+        "responseBody": "={{ JSON.stringify({ ok: false, status: \"failed\" }) }}",
         "options": {
           "responseHeaders": {
             "entries": [
@@ -339,7 +339,7 @@
     {
       "parameters": {
         "responseCode": 200,
-        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "responseBody": "={{ JSON.stringify($(\"Claim notification\").first().json.proceed === false ? { ok: true, status: $(\"Claim notification\").first().json.status, retryAfterMs: $(\"Claim notification\").first().json.retryAfterMs ?? null } : { ok: true, status: \"sent\" }) }}",
         "options": {
           "responseHeaders": {
             "entries": [

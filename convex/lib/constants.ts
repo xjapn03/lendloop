@@ -53,12 +53,12 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   returned: "Returned",
 };
 
-export const AUTOMATION_STATUSES = [
-  "pending",
-  "processing",
-  "sent",
-  "failed",
-  "skipped",
-] as const;
+export const AUTOMATION_STATUSES = ["pending", "processing", "sent", "failed", "skipped"] as const;
 
 export type AutomationStatus = (typeof AUTOMATION_STATUSES)[number];
+
+/** A claimed notification is retried if the lease expires without a result. */
+export const NOTIFICATION_LEASE_MS = 120_000;
+
+/** Upper bound on delivery attempts before an event is marked failed. */
+export const MAX_NOTIFICATION_ATTEMPTS = 5;
