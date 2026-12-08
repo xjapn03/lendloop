@@ -21,8 +21,8 @@ Estimated cost: **~$14–15/month** plus an optional domain.
 - n8n: the instance is live; the three workflows are imported, the request and
   overdue workflows are active, and the error workflow is linked. The owner account
   is configured. SMTP uses Amazon SES in `us-east-2` with the verified `juanperaza.dev`
-  identity and `mail.juanperaza.dev` as the custom MAIL FROM. The demo alert
-  address receives real mail; borrowers need SES production access.
+  identity and `mail.juanperaza.dev` as the custom MAIL FROM. SES production access
+  is granted, so real borrowers receive mail.
 - Deploys: the `Deploy` workflow builds the image, pushes it to GHCR, and deploys
   over SSH. It logs the host in to GHCR with the short-lived workflow token and
   logs out after the pull, so no long-lived registry PAT is stored on the host.
