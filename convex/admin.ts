@@ -88,3 +88,17 @@ export const removeTool = mutation({
     await removeToolCascade(ctx, { actor: admin, tool, force: true });
   },
 });
+
+export const automationActivity = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const limit = Math.min(Math.max(args.limit ?? 20, 1), 50);
+    const [events, reminders] = await Promise.all([
+      ctx.db.query("automationEvents").order("desc").take(limit),
+      ctx.db.query("reminders").order("desc").take(limit),
+    ]);
+    return { events, reminders };
+  },
+});
+

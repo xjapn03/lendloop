@@ -6,9 +6,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { formatDateOnly } from "@/lib/format";
+import { formatDateOnly, relativeTime } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
-import type { AdminOverview } from "@/lib/types";
+import type { AdminOverview, AutomationActivity } from "@/lib/types";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,10 @@ export default function AdminPage() {
   const me = useQuery(api.users.current);
   const overview = useQuery(api.admin.overview, me?.role === "admin" ? {} : "skip") as
     AdminOverview | undefined;
+  const automation = useQuery(
+    api.admin.automationActivity,
+    me?.role === "admin" ? {} : "skip",
+  ) as AutomationActivity | undefined;
   const setTrusted = useMutation(api.admin.setTrustedLender);
   const removeTool = useMutation(api.admin.removeTool);
   const [busyUser, setBusyUser] = useState<Id<"users"> | null>(null);
@@ -213,6 +217,100 @@ export default function AdminPage() {
             </table>
           </div>
         </Card>
+      </section>
+
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-stone-900">Automation</h2>
+          <p className="mt-1 text-sm text-stone-500">
+            Latest n8n write-backs and overdue reminders. Failures stay visible here even if email
+            delivery is down.
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="overflow-hidden">
+            <div className="border-b border-stone-100 px-4 py-3">
+              <p className="text-sm font-semibold text-stone-900">Notification events</p>
+            </div>
+            {automation === undefined ? (
+              <div className="px-4 py-6 text-sm text-stone-500">Loading automation events…</div>
+            ) : automation.events.length === 0 ? (
+              <div className="px-4 py-6 text-sm text-stone-500">No notification events yet.</div>
+            ) : (
+              <ul className="divide-y divide-stone-100">
+                {automation.events.map((event) => (
+                  <li key={event._id} className="flex items-start justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-stone-900">{event.kind}</p>
+                      <p className="truncate text-xs text-stone-500">
+                        {event.lastError ??
+                          `${event.attempts} attempt${event.attempts === 1 ? "" : "s"}`}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge
+                        tone={
+                          event.status === "sent"
+                            ? "success"
+                            : event.status === "failed"
+                              ? "danger"
+                              : "neutral"
+                        }
+                      >
+                        {event.status}
+                      </Badge>
+                      <span className="text-[11px] text-stone-400">
+                        {relativeTime(event.updatedAt)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card className="overflow-hidden">
+            <div className="border-b border-stone-100 px-4 py-3">
+              <p className="text-sm font-semibold text-stone-900">Overdue reminders</p>
+            </div>
+            {automation === undefined ? (
+              <div className="px-4 py-6 text-sm text-stone-500">Loading reminders…</div>
+            ) : automation.reminders.length === 0 ? (
+              <div className="px-4 py-6 text-sm text-stone-500">No reminders yet.</div>
+            ) : (
+              <ul className="divide-y divide-stone-100">
+                {automation.reminders.map((reminder) => (
+                  <li key={reminder._id} className="flex items-start justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-stone-900">
+                        Reminder {reminder.reminderDate}
+                      </p>
+                      <p className="truncate text-xs text-stone-500">
+                        {reminder.error ?? reminder.reminderKey}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge
+                        tone={
+                          reminder.status === "sent"
+                            ? "success"
+                            : reminder.status === "failed"
+                              ? "danger"
+                              : "neutral"
+                        }
+                      >
+                        {reminder.status}
+                      </Badge>
+                      <span className="text-[11px] text-stone-400">
+                        {relativeTime(reminder.updatedAt)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
       </section>
 
       <ConfirmDialog

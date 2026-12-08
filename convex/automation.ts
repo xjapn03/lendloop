@@ -17,7 +17,7 @@ async function upsertAutomationEvent(
   input: {
     idempotencyKey: string;
     kind: string;
-    status: "pending" | "sent" | "failed" | "skipped";
+    status: "pending" | "processing" | "sent" | "failed" | "skipped";
     attempts: number;
     requestId?: Id<"loanRequests">;
     loanId?: Id<"loanRequests">;
@@ -110,6 +110,60 @@ export const recordEvent = internalMutation({
   },
 });
 
+export const beginNotification = internalMutation({
+  args: {
+    idempotencyKey: v.string(),
+    kind: v.string(),
+    requestId: v.id("loanRequests"),
+    attempt: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_key", (q) => q.eq("idempotencyKey", args.idempotencyKey))
+      .unique();
+    const now = Date.now();
+
+    if (existing) {
+      if (existing.status === "sent") return { alreadySent: true };
+      await ctx.db.patch(existing._id, {
+        attempts: Math.max(existing.attempts, args.attempt),
+        updatedAt: now,
+      });
+      return { alreadySent: false };
+    }
+
+    await ctx.db.insert("automationEvents", {
+      idempotencyKey: args.idempotencyKey,
+      kind: args.kind,
+      requestId: args.requestId,
+      status: "pending",
+      attempts: args.attempt,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { alreadySent: false };
+  },
+});
+
+export const claimNotification = internalMutation({
+  args: { eventKey: v.string() },
+  handler: async (ctx, args) => {
+    const event = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_key", (q) => q.eq("idempotencyKey", args.eventKey))
+      .unique();
+
+    if (!event) return { proceed: true, status: "untracked" as const };
+    if (event.status === "sent" || event.status === "processing") {
+      return { proceed: false, status: event.status };
+    }
+
+    await ctx.db.patch(event._id, { status: "processing", updatedAt: Date.now() });
+    return { proceed: true, status: "claimed" as const };
+  },
+});
+
 export const notifyRequestEvent = internalAction({
   args: {
     requestId: v.id("loanRequests"),
@@ -127,6 +181,14 @@ export const notifyRequestEvent = internalAction({
     const webhookUrl = process.env.N8N_WEBHOOK_URL;
     const secret = process.env.CONVEX_TO_N8N_SECRET;
     const idempotencyKey = payload.eventId;
+
+    const begin = await ctx.runMutation(internal.automation.beginNotification, {
+      idempotencyKey,
+      kind: args.eventType,
+      requestId: args.requestId,
+      attempt,
+    });
+    if (begin.alreadySent) return;
 
     if (!webhookUrl || !secret) {
       await ctx.runMutation(internal.automation.recordEvent, {
@@ -202,11 +264,6 @@ export const prepareOverdue = internalMutation({
   handler: async (ctx, args) => {
     if (!isValidDateOnly(args.date)) fail("VALIDATION", "Invalid reminder date.");
     const limit = Math.min(Math.max(args.limit ?? 100, 1), 200);
-    const overdue = await ctx.db
-      .query("loanRequests")
-      .withIndex("by_status_end", (q) => q.eq("status", "approved").lt("endDate", args.date))
-      .take(limit);
-
     const reminders: Array<{
       reminderKey: string;
       loanId: Id<"loanRequests">;
@@ -217,43 +274,63 @@ export const prepareOverdue = internalMutation({
       daysOverdue: number;
     }> = [];
 
-    for (const loan of overdue) {
-      const reminderKey = `${loan._id}:${args.date}`;
-      const existing = await ctx.db
-        .query("reminders")
-        .withIndex("by_key", (q) => q.eq("reminderKey", reminderKey))
-        .unique();
-      if (existing?.status === "sent") continue;
+    // Page through overdue loans until we collect `limit` reminders that still
+    // need sending. Taking the first N loans and then skipping already-sent
+    // reminders would starve later loans once more than N are overdue.
+    let cursor: string | null = null;
+    let scanned = 0;
+    const maxScan = 2_000;
 
-      const [tool, borrower] = await Promise.all([
-        ctx.db.get(loan.toolId),
-        ctx.db.get(loan.borrowerId),
-      ]);
-      if (!tool || tool.isDeleted) continue;
-      if (!borrower?.email) continue;
+    while (reminders.length < limit && scanned < maxScan) {
+      const page = await ctx.db
+        .query("loanRequests")
+        .withIndex("by_status_end", (q) => q.eq("status", "approved").lt("endDate", args.date))
+        .paginate({ numItems: 100, cursor });
+      scanned += page.page.length;
 
-      if (!existing) {
-        const now = Date.now();
-        await ctx.db.insert("reminders", {
-          loanId: loan._id,
-          borrowerId: loan.borrowerId,
+      for (const loan of page.page) {
+        if (reminders.length >= limit) break;
+
+        const reminderKey = `${loan._id}:${args.date}`;
+        const existing = await ctx.db
+          .query("reminders")
+          .withIndex("by_key", (q) => q.eq("reminderKey", reminderKey))
+          .unique();
+        if (existing?.status === "sent") continue;
+
+        const [tool, borrower] = await Promise.all([
+          ctx.db.get(loan.toolId),
+          ctx.db.get(loan.borrowerId),
+        ]);
+        if (!tool || tool.isDeleted) continue;
+        if (!borrower?.email) continue;
+
+        if (!existing) {
+          const now = Date.now();
+          await ctx.db.insert("reminders", {
+            loanId: loan._id,
+            borrowerId: loan.borrowerId,
+            reminderKey,
+            reminderDate: args.date,
+            status: "pending",
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        reminders.push({
           reminderKey,
-          reminderDate: args.date,
-          status: "pending",
-          createdAt: now,
-          updatedAt: now,
+          loanId: loan._id,
+          toolName: tool.name,
+          borrowerName: borrower.name,
+          borrowerEmail: borrower.email,
+          endDate: loan.endDate,
+          daysOverdue: Math.max(1, daysBetween(loan.endDate, args.date)),
         });
       }
 
-      reminders.push({
-        reminderKey,
-        loanId: loan._id,
-        toolName: tool?.name ?? "Removed tool",
-        borrowerName: borrower.name,
-        borrowerEmail: borrower.email,
-        endDate: loan.endDate,
-        daysOverdue: Math.max(1, daysBetween(loan.endDate, args.date)),
-      });
+      if (page.isDone) break;
+      cursor = page.continueCursor;
     }
 
     return reminders;
@@ -316,13 +393,5 @@ export const recordNotificationResult = internalMutation({
       updatedAt: Date.now(),
     });
     return await ctx.db.get(event._id);
-  },
-});
-
-export const recentActivity = internalQuery({
-  args: { limit: v.optional(v.number()) },
-  handler: async (ctx, args) => {
-    const limit = Math.min(Math.max(args.limit ?? 20, 1), 100);
-    return await ctx.db.query("automationEvents").order("desc").take(limit);
   },
 });

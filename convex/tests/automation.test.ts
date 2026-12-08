@@ -97,3 +97,119 @@ describe("overdue reminder idempotency", () => {
     expect(events.filter((event) => event.idempotencyKey.startsWith("reminder:"))).toHaveLength(1);
   });
 });
+
+async function seedApprovedLoan(
+  t: ReturnType<typeof convexTest>,
+  options: { endDate: string; suffix: string },
+) {
+  const now = Date.now();
+  const ownerId = await t.run((ctx) =>
+    ctx.db.insert("users", {
+      tokenIdentifier: `test|owner-${options.suffix}`,
+      subject: `owner-${options.suffix}`,
+      name: `Owner ${options.suffix}`,
+      email: `owner-${options.suffix}@example.com`,
+      role: "user",
+      trustedLender: false,
+      createdAt: now,
+      updatedAt: now,
+    }),
+  );
+  const borrowerId = await t.run((ctx) =>
+    ctx.db.insert("users", {
+      tokenIdentifier: `test|borrower-${options.suffix}`,
+      subject: `borrower-${options.suffix}`,
+      name: `Borrower ${options.suffix}`,
+      email: `borrower-${options.suffix}@example.com`,
+      role: "user",
+      trustedLender: false,
+      createdAt: now,
+      updatedAt: now,
+    }),
+  );
+  const toolId = await t.run((ctx) =>
+    ctx.db.insert("tools", {
+      ownerId,
+      name: `Overdue saw ${options.suffix}`,
+      category: "power-tools",
+      condition: "good",
+      description: "A circular saw used for the automation robustness test.",
+      isDeleted: false,
+      createdAt: now,
+      updatedAt: now,
+    }),
+  );
+  const loanId = await t.run((ctx) =>
+    ctx.db.insert("loanRequests", {
+      toolId,
+      ownerId,
+      borrowerId,
+      startDate: dateOnly(-5),
+      endDate: options.endDate,
+      status: "approved",
+      createdAt: now,
+      updatedAt: now,
+    }),
+  );
+  return { loanId, borrowerId, toolId };
+}
+
+describe("overdue reminder robustness", () => {
+  it("keeps scanning past sent reminders instead of starving later loans", async () => {
+    const t = convexTest(schema, modules);
+    await seedApprovedLoan(t, { endDate: dateOnly(-2), suffix: "a" });
+    await seedApprovedLoan(t, { endDate: dateOnly(-2), suffix: "b" });
+    const today = dateOnly(0);
+
+    const firstBatch = await t.mutation(internal.automation.prepareOverdue, {
+      date: today,
+      limit: 1,
+    });
+    expect(firstBatch).toHaveLength(1);
+    await t.mutation(internal.automation.completeReminder, {
+      reminderKey: firstBatch[0]!.reminderKey,
+      status: "sent",
+      providerMessageId: "test-message",
+    });
+
+    const secondBatch = await t.mutation(internal.automation.prepareOverdue, {
+      date: today,
+      limit: 1,
+    });
+    expect(secondBatch).toHaveLength(1);
+    expect(secondBatch[0]!.reminderKey).not.toBe(firstBatch[0]!.reminderKey);
+  });
+
+  it("records failed reminders and automation events", async () => {
+    const t = convexTest(schema, modules);
+    const { loanId } = await seedApprovedLoan(t, { endDate: dateOnly(-2), suffix: "c" });
+    const [prepared] = await t.mutation(internal.automation.prepareOverdue, {
+      date: dateOnly(0),
+      limit: 10,
+    });
+
+    await t.mutation(internal.automation.completeReminder, {
+      reminderKey: prepared!.reminderKey,
+      status: "failed",
+      error: "smtp down",
+    });
+
+    const reminder = await t.run((ctx) =>
+      ctx.db
+        .query("reminders")
+        .withIndex("by_key", (q) => q.eq("reminderKey", prepared!.reminderKey))
+        .unique(),
+    );
+    expect(reminder?.status).toBe("failed");
+    expect(reminder?.error).toContain("smtp down");
+
+    const event = await t.run((ctx) =>
+      ctx.db
+        .query("automationEvents")
+        .withIndex("by_key", (q) => q.eq("idempotencyKey", `reminder:${prepared!.reminderKey}`))
+        .unique(),
+    );
+    expect(event?.status).toBe("failed");
+    expect(event?.loanId).toBe(loanId);
+  });
+});

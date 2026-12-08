@@ -3,6 +3,7 @@ import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { verifyRequestSignature } from "./lib/hmac";
 import {
+  claimNotificationSchema,
   notificationResultSchema,
   overdueQuerySchema,
   reminderResultSchema,
@@ -67,15 +68,19 @@ http.route({
 
 http.route({
   path: "/automation/overdue",
-  method: "GET",
+  method: "POST",
   handler: httpAction(async (ctx, request) => {
     const verified = await verifyInbound(request, "N8N_TO_CONVEX_SECRET");
     if (!verified.ok) return verified.response;
 
-    const url = new URL(request.url);
-    const parsed = overdueQuerySchema.safeParse({
-      date: url.searchParams.get("date") ?? "",
-    });
+    let body: unknown;
+    try {
+      body = JSON.parse(verified.rawBody);
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
+
+    const parsed = overdueQuerySchema.safeParse(body);
     if (!parsed.success) {
       return json({ error: "invalid_date" }, 400);
     }
@@ -109,6 +114,30 @@ http.route({
 
     const reminder = await ctx.runMutation(internal.automation.completeReminder, parsed.data);
     return json({ ok: true, reminder });
+  }),
+});
+
+http.route({
+  path: "/automation/notification-claim",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const verified = await verifyInbound(request, "N8N_TO_CONVEX_SECRET");
+    if (!verified.ok) return verified.response;
+
+    let body: unknown;
+    try {
+      body = JSON.parse(verified.rawBody);
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
+
+    const parsed = claimNotificationSchema.safeParse(body);
+    if (!parsed.success) {
+      return json({ error: "invalid_payload" }, 400);
+    }
+
+    const claim = await ctx.runMutation(internal.automation.claimNotification, parsed.data);
+    return json({ ok: true, ...claim });
   }),
 });
 
