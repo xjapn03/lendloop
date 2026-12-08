@@ -37,6 +37,16 @@ docker compose -f /opt/lendloop/compose.yaml logs --tail=200 app
 4. After fixing the cause, a manual retry is safe: the event key and lease fence
    prevent a stale worker from winning.
 
+## Automation alerts
+
+- Convex posts to `DISCORD_ALERT_WEBHOOK_URL` on skipped configuration, exhausted
+  attempts, and expired leases.
+- The n8n error workflow posts to Discord and email in parallel. If SES is down,
+  the Discord message still arrives.
+- The admin **Automation** banner summarizes failed events, stale leases, failed
+  reminders, and the last error. If it says “Discord alerts are not configured”,
+  set the Convex env var and redeploy the Convex functions.
+
 ## n8n credentials unreadable
 
 The `N8N_ENCRYPTION_KEY` changed or was lost. Restore the key from the secret

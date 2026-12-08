@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { requireAdmin } from "./lib/auth";
+import { NOTIFICATION_LEASE_MS } from "./lib/constants";
 import { fail } from "./lib/errors";
 import { removeToolCascade } from "./lib/toolLifecycle";
 
@@ -102,3 +103,43 @@ export const automationActivity = query({
   },
 });
 
+export const automationHealth = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const now = Date.now();
+    const [events, reminders] = await Promise.all([
+      ctx.db.query("automationEvents").order("desc").take(200),
+      ctx.db.query("reminders").order("desc").take(200),
+    ]);
+
+    const failedEvents = events.filter((event) => event.status === "failed");
+    const staleEvents = events.filter(
+      (event) =>
+        event.status === "processing" &&
+        (event.leaseUntil ?? event.updatedAt + NOTIFICATION_LEASE_MS) <= now,
+    );
+    const failedReminders = reminders.filter((reminder) => reminder.status === "failed");
+
+    return {
+      generatedAt: now,
+      events: {
+        total: events.length,
+        failed: failedEvents.length,
+        stale: staleEvents.length,
+        processing: events.filter((event) => event.status === "processing").length,
+        skipped: events.filter((event) => event.status === "skipped").length,
+      },
+      reminders: {
+        total: reminders.length,
+        failed: failedReminders.length,
+        pending: reminders.filter((reminder) => reminder.status === "pending").length,
+      },
+      lastError:
+        failedEvents.find((event) => event.lastError)?.lastError ??
+        failedReminders.find((reminder) => reminder.error)?.error ??
+        null,
+      discordConfigured: Boolean(process.env.DISCORD_ALERT_WEBHOOK_URL),
+    };
+  },
+});
