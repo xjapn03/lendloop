@@ -1,0 +1,92 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_REQUIRED: ${{ vars.E2E_REQUIRED }}
+      E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_OWNER_EMAIL }}
+      E2E_CLERK_OWNER_EMAIL: ${{ secrets.E2E_CLERK_OWNER_EMAIL }}
+      E2E_CLERK_BORROWER_EMAIL: ${{ secrets.E2E_CLERK_BORROWER_EMAIL }}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      NEXT_PUBLIC_CONVEX_URL: ${{ vars.NEXT_PUBLIC_CONVEX_URL }}
+      NEXT_PUBLIC_CONVEX_SITE_URL: ${{ vars.NEXT_PUBLIC_CONVEX_SITE_URL }}
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Check e2e configuration
+        run: |
+          if [ "${E2E_REQUIRED:-false}" = "true" ]; then
+            for name in E2E_CLERK_OWNER_EMAIL E2E_CLERK_BORROWER_EMAIL CLERK_SECRET_KEY NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY NEXT_PUBLIC_CONVEX_URL NEXT_PUBLIC_CONVEX_SITE_URL; do
+              if [ -z "${!name:-}" ]; then
+                echo "::error::E2E_REQUIRED is true but $name is missing."
+                exit 1
+              fi
+            done
+          fi
+
+      - name: Deploy a test Convex deployment (optional)
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ]; then
+            npx convex deploy
+          else
+            echo "CONVEX_DEPLOY_KEY is not set; using NEXT_PUBLIC_CONVEX_URL as configured."
+          fi
+
+      - name: Install Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Start app
+        run: |
+          npm run start > /tmp/lendloop-e2e.log 2>&1 &
+          echo $! > /tmp/lendloop-e2e.pid
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/lendloop-e2e.log
+          exit 1
+
+      - name: Playwright
+        run: PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
+
+      - name: Stop app
+        if: always()
+        run: kill "$(cat /tmp/lendloop-e2e.pid)" 2>/dev/null || true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore

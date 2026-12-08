@@ -7,11 +7,8 @@ test("public board renders without authentication", async ({ page }) => {
   const signIn = page
     .getByRole("banner")
     .getByRole("link", { name: /Sign in to lend or borrow/i })
-    .or(
-      page
-        .getByRole("banner")
-        .getByRole("button", { name: /Sign in to lend or borrow/i }),
-    );
+    .or(page.getByRole("banner").getByRole("button", { name: /Sign in to lend or borrow/i }))
+    .first();
   await expect(signIn).toBeVisible();
   await expect(page.getByRole("heading", { name: /Tools your neighbors/i })).toBeVisible();
 });

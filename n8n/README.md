@@ -74,6 +74,13 @@ npx convex env set N8N_TO_CONVEX_SECRETS '{"v1":"<outbound secret>"}'
 npx convex env set DISCORD_ALERT_WEBHOOK_URL "https://discord.com/api/webhooks/..."  # optional
 ```
 
+## End-to-end workflow test
+
+`npm run test:e2e:n8n` starts the Compose stack, imports the workflows and test
+credentials, and runs the request and overdue workflows against a fake Convex
+server plus Mailpit. The overdue workflow has a **Manual trigger** alongside the
+08:00 schedule so the test (and an operator) can run it on demand.
+
 ## Exposing local n8n to Convex Cloud
 
 Convex Cloud cannot call `http://localhost:5678`. Either:
