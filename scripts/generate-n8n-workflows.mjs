@@ -11,7 +11,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = resolve(root, "n8n/workflows");
+const outDir = resolve(root, process.env.N8N_WORKFLOWS_DIR ?? "n8n/workflows");
 mkdirSync(outDir, { recursive: true });
 
 const smtpCredential = {
@@ -182,6 +182,7 @@ const requestWorkflow = {
     {
       parameters: {
         responseCode: 401,
+        respondWith: "json",
         responseBody: '={{ JSON.stringify({ error: $json.reason ?? "invalid_signature" }) }}',
         options: {
           responseHeaders: {
@@ -348,6 +349,7 @@ This message was sent by an automated LendLoop workflow.`,
     {
       parameters: {
         responseCode: 500,
+        respondWith: "json",
         responseBody: '={{ JSON.stringify({ ok: false, status: "failed" }) }}',
         options: {
           responseHeaders: {
@@ -364,6 +366,7 @@ This message was sent by an automated LendLoop workflow.`,
     {
       parameters: {
         responseCode: 200,
+        respondWith: "json",
         responseBody: `={{ JSON.stringify($("Claim notification").first().json.proceed === false ? { ok: true, status: $("Claim notification").first().json.status, retryAfterMs: $("Claim notification").first().json.retryAfterMs ?? null } : { ok: true, status: "sent" }) }}`,
         options: {
           responseHeaders: {
@@ -480,6 +483,14 @@ const overdueWorkflow = {
       position: [-620, 0],
     },
     {
+      parameters: {},
+      id: "lendloop-overdue-manual",
+      name: "Manual trigger",
+      type: "n8n-nodes-base.manualTrigger",
+      typeVersion: 1,
+      position: [-620, 160],
+    },
+    {
       parameters: { jsCode: prepareOverdueCode },
       id: "lendloop-overdue-sign-get",
       name: "Prepare overdue request",
@@ -513,7 +524,7 @@ const overdueWorkflow = {
       waitBetweenTries: 2000,
     },
     {
-      parameters: { fieldToSplitOut: "reminders", include: "allOtherFields" },
+      parameters: { fieldToSplitOut: "reminders", include: "noOtherFields" },
       id: "lendloop-overdue-split",
       name: "Split reminders",
       type: "n8n-nodes-base.splitOut",
@@ -634,6 +645,9 @@ This is an automated reminder.`,
   ],
   connections: {
     "Daily 08:00 America/Bogota": {
+      main: [[{ node: "Prepare overdue request", type: "main", index: 0 }]],
+    },
+    "Manual trigger": {
       main: [[{ node: "Prepare overdue request", type: "main", index: 0 }]],
     },
     "Prepare overdue request": {

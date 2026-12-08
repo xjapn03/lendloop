@@ -272,13 +272,24 @@ npm run build
   force-cancel, deleted-tool reminders.
 - `convex/tests/automation.test.ts` — one reminder per loan/date, no duplicates
   after `sent`, no starvation, failed reminders recorded.
-- `convex/tests/http.test.ts` — signed POST endpoints, missing-signature 401,
-  notification claim/result idempotency, reminder result.
+- `convex/tests/lease.test.ts` — processing lease recovery, stale lease reaping.
+- `convex/tests/adminHealth.test.ts` — failed/stale counts and admin-only access.
+- `convex/tests/validators.test.ts` — every constants value is accepted by the
+  schema; unknown values are rejected.
+- `convex/tests/http.test.ts` — Header Auth POST endpoints, missing/invalid secret
+  and body-hash 401, claim/result idempotency, reminder result.
 - `e2e/public.spec.ts` — public smoke test (Playwright).
+- `e2e/loan-flow.spec.ts` — two-user authenticated flow: list, request, approve,
+  return (needs Clerk test users).
 - `scripts/sign-webhook.mjs` — manual Header Auth webhook test, including 401.
+- `scripts/e2e-n8n.mjs` — Docker + Mailpit end-to-end run of the real n8n
+  workflows against a fake Convex HTTP server (`npm run test:e2e:n8n`).
 
-CI runs lint, typecheck, tests, workflow secret scan, and build. Deployment is a
-separate gated workflow.
+CI runs lint, typecheck, tests, workflow secret scan, and build. The `E2E`
+workflow runs Playwright against a test Convex/Clerk deployment when its secrets
+are configured (and can be made mandatory with `E2E_REQUIRED=true`). The `E2E n8n`
+workflow runs nightly (and on demand) with Docker, n8n, Postgres, and Mailpit; it
+needs no secrets. Deployment is a separate gated workflow.
 
 ---
 
