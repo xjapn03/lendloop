@@ -20,9 +20,10 @@ the requested stack: Next.js App Router, Clerk, Convex, n8n, and TypeScript.
 - Repository: <https://github.com/xjapn03/lendloop>
 - Local setup, architecture, ADRs, threat model, and production notes are in the
   README and `docs/`.
-- The app is ready to deploy on a single AWS Lightsail host with Terraform,
-  Docker Compose, Caddy, and GitHub Actions (~$14–15/month). The repository is
-  public; the live URL is added after the AWS apply and DNS/TLS step.
+- The stack is live on a single AWS Lightsail host in `us-east-2` with Terraform,
+  Docker Compose, and Caddy: <https://lendloop.13.184.65.44.sslip.io> (`/api/health`)
+  and <https://n8n.13.184.65.44.sslip.io/healthz> (~$14–15/month, $20 budget alert).
+  Clerk/Convex production keys are the remaining step for authenticated data.
 
 A security/privacy consideration I implemented: object-level authorization is
 enforced inside Convex, not just in the UI; the public query exposes only tool
