@@ -21,9 +21,10 @@ the requested stack: Next.js App Router, Clerk, Convex, n8n, and TypeScript.
 - Local setup, architecture, ADRs, threat model, and production notes are in the
   README and `docs/`.
 - The stack is live on a single AWS Lightsail host in `us-east-2` with Terraform,
-  Docker Compose, and Caddy: <https://lendloop.13.184.65.44.sslip.io> (`/api/health`)
-  and <https://n8n.13.184.65.44.sslip.io/healthz> (~$14–15/month, $20 budget alert).
-  Convex production, a Clerk development instance, seeded demo data, the
+  Docker Compose, Caddy, and a GitHub Actions → GHCR deploy:
+  <https://lendloop.juanperaza.dev> (`/api/health`) and
+  <https://n8n.juanperaza.dev/healthz> (~$14–15/month, $20 budget alert).
+  Convex production, a Clerk **production** instance, seeded demo data, the
   authenticated dashboard, and the active n8n workflows are verified (SMTP uses an
   Ethereal test mailbox, so email is captured rather than delivered).
 

@@ -11,12 +11,14 @@ TypeScript**.
 ![LendLoop public board](docs/screenshots/public-board.png)
 
 > **Deployment status:** the Lightsail demo is live in `us-east-2` at
-> <https://lendloop.13.184.65.44.sslip.io> (`/api/health` returns ok) with n8n at
-> <https://n8n.13.184.65.44.sslip.io/healthz>. Convex production and a Clerk
-> development instance are configured; the public board is seeded, the authenticated
-> dashboard is verified with Playwright, and the n8n request/overdue workflows are
-> active (SMTP uses an Ethereal test mailbox, so email is captured, not delivered).
-> Sign up with the email in `ADMIN_EMAILS` to get the Admin tab. See
+> <https://lendloop.juanperaza.dev> (`/api/health` returns ok) with n8n at
+> <https://n8n.juanperaza.dev/healthz>. Convex production and a Clerk **production**
+> instance are configured (issuer `https://clerk.lendloop.juanperaza.dev`); the
+> public board is seeded, the authenticated dashboard is verified with Playwright,
+> and the n8n request/overdue workflows are active (SMTP uses an Ethereal test
+> mailbox, so email is captured, not delivered). Deploys are built and shipped by
+> the `Deploy` GitHub Actions workflow (GHCR → Lightsail). Sign up with the email in
+> `ADMIN_EMAILS` to get the Admin tab. See
 > [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ---
