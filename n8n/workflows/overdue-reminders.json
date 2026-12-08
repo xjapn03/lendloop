@@ -23,6 +23,17 @@
       ]
     },
     {
+      "parameters": {},
+      "id": "lendloop-overdue-manual",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        160
+      ]
+    },
+    {
       "parameters": {
         "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst tz = 'America/Bogota';\nconst date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst body = JSON.stringify({ date });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { date, url: base + '/automation/overdue', body, timestamp, bodyHash } }];"
       },
@@ -91,7 +102,7 @@
     {
       "parameters": {
         "fieldToSplitOut": "reminders",
-        "include": "allOtherFields"
+        "include": "noOtherFields"
       },
       "id": "lendloop-overdue-split",
       "name": "Split reminders",
@@ -292,6 +303,17 @@
   ],
   "connections": {
     "Daily 08:00 America/Bogota": {
+      "main": [
+        [
+          {
+            "node": "Prepare overdue request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual trigger": {
       "main": [
         [
           {
