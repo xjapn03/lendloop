@@ -45,9 +45,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# software-farm local state
-.farm/local/
-
 # Terraform
 **/.terraform/*
 *.tfstate
@@ -64,7 +61,8 @@ deploy/.env
 .idea/
 .vscode/
 
-.farm/source.json
-
-# Kiro local MCP configuration
-.kiro/settings/mcp.json
+# Agent scaffolding (local only, never commit)
+.kiro/
+.farm/
+AGENTS.md
+CLAUDE.md
