@@ -1,45 +1,33 @@
-import { v } from "convex/values";
+import { v, type Validator } from "convex/values";
+import {
+  AUTOMATION_STATUSES,
+  REMINDER_STATUSES,
+  REQUEST_STATUSES,
+  TOOL_CATEGORIES,
+  TOOL_CONDITIONS,
+  USER_ROLES,
+} from "./constants";
+
+type LiteralValidators<T extends readonly string[]> = {
+  [K in keyof T]: Validator<T[K]>;
+};
 
 /**
- * Convex validators for the domain enums. The UI-facing arrays live in
- * `constants.ts`; this module is the single place that turns them into
- * validators so `schema.ts`, `tools.ts`, and `automation.ts` cannot drift.
+ * Builds a literal union from a non-empty `as const` array. This keeps the
+ * Convex serializers in lockstep with the UI-facing lists in `constants.ts`
+ * without losing the literal types used by `Doc<...>`.
  */
-export const toolCategoryValidator = v.union(
-  v.literal("power-tools"),
-  v.literal("garden"),
-  v.literal("kitchen"),
-  v.literal("camping"),
-  v.literal("automotive"),
-  v.literal("electronics"),
-  v.literal("other"),
-);
+function literalUnion<const T extends readonly [string, string, ...string[]]>(
+  values: T,
+): Validator<T[number]> {
+  return v.union(
+    ...(values.map((value) => v.literal(value)) as LiteralValidators<T>),
+  ) as unknown as Validator<T[number]>;
+}
 
-export const toolConditionValidator = v.union(
-  v.literal("new"),
-  v.literal("good"),
-  v.literal("fair"),
-  v.literal("worn"),
-);
-
-export const requestStatusValidator = v.union(
-  v.literal("pending"),
-  v.literal("approved"),
-  v.literal("declined"),
-  v.literal("cancelled"),
-  v.literal("returned"),
-);
-
-export const automationStatusValidator = v.union(
-  v.literal("pending"),
-  v.literal("processing"),
-  v.literal("sent"),
-  v.literal("failed"),
-  v.literal("skipped"),
-);
-
-export const reminderStatusValidator = v.union(
-  v.literal("pending"),
-  v.literal("sent"),
-  v.literal("failed"),
-);
+export const toolCategoryValidator = literalUnion(TOOL_CATEGORIES);
+export const toolConditionValidator = literalUnion(TOOL_CONDITIONS);
+export const requestStatusValidator = literalUnion(REQUEST_STATUSES);
+export const automationStatusValidator = literalUnion(AUTOMATION_STATUSES);
+export const reminderStatusValidator = literalUnion(REMINDER_STATUSES);
+export const userRoleValidator = literalUnion(USER_ROLES);

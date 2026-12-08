@@ -24,6 +24,10 @@ export const REQUEST_STATUSES = [
 
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
+export const REMINDER_STATUSES = ["pending", "sent", "failed"] as const;
+
+export type ReminderStatus = (typeof REMINDER_STATUSES)[number];
+
 export const USER_ROLES = ["user", "admin"] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
