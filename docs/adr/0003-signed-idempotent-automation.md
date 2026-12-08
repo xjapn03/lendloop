@@ -69,3 +69,29 @@ Trade-off: notifications are **at-least-once**. A crash after SES accepted the
 email but before n8n recorded the result can produce a rare duplicate; the
 attempt and the `lease_expired`/failure are visible in the admin Automation panel.
 This is preferred over silent loss.
+
+## Update — 2026-12-08: n8n credentials instead of env HMAC
+
+n8n Code nodes cannot read n8n credentials by design, so the original design kept
+the HMAC secrets in `$env`. To meet the "n8n credentials" requirement, the
+transport is now:
+
+- **Convex → n8n:** the Webhook node uses the **Header Auth** credential
+  `LendLoop inbound secret` (header `X-LendLoop-Secret`). Convex sends the same
+  value from `CONVEX_TO_N8N_SECRET`, plus `X-LendLoop-Timestamp` and
+  `X-LendLoop-Body-SHA256`; a Code node verifies the timestamp and body hash
+  without reading a secret.
+- **n8n → Convex:** every HTTP Request node uses the **Header Auth** credential
+  `LendLoop outbound secret` (header `X-LendLoop-Secret`) and sends
+  `X-LendLoop-Timestamp`, `X-LendLoop-Body-SHA256`, and `X-LendLoop-Key-Id`.
+  Convex compares the secret in constant time, checks the 300-second window and
+  body hash, and selects the secret by key id from `N8N_TO_CONVEX_SECRETS`
+  (for example `{"v2":"...","v1":"..."}`) or the single local
+  `N8N_TO_CONVEX_SECRET`.
+- `N8N_BLOCK_ENV_ACCESS_IN_NODE=true`; non-secret URLs, emails, and the timezone
+  are embedded by `npm run workflows:generate` or n8n config, not node env.
+
+Trade-off: a Header Auth credential is a static bearer secret over TLS rather
+than an HMAC over the body. The timestamp window limits replay and the body hash
+detects corruption/tampering; the secret must still be rotated. The key-id map
+provides a dual-accept rotation window in the n8n → Convex direction.

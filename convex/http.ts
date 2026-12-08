@@ -1,7 +1,12 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { verifyRequestSignature } from "./lib/hmac";
+import {
+  inboundSecrets,
+  isFreshTimestamp,
+  sha256Hex,
+  timingSafeEqualString,
+} from "./lib/webhookAuth";
 import {
   claimNotificationSchema,
   notificationResultSchema,
@@ -25,17 +30,29 @@ function json(body: unknown, status = 200): Response {
 
 async function verifyInbound(
   request: Request,
-  secretName: "N8N_TO_CONVEX_SECRET",
 ): Promise<{ ok: true; rawBody: string } | { ok: false; response: Response }> {
-  const secret = process.env[secretName];
-  if (!secret) {
+  const secrets = inboundSecrets();
+  if (Object.keys(secrets).length === 0) {
     return { ok: false, response: json({ error: "automation_not_configured" }, 500) };
   }
 
+  const keyId = request.headers.get("x-lendloop-key-id") ?? "default";
+  const secret = secrets[keyId];
+  if (!secret) {
+    return { ok: false, response: json({ error: "unknown_key" }, 401) };
+  }
+
+  const provided = request.headers.get("x-lendloop-secret") ?? "";
+  if (!provided) {
+    return { ok: false, response: json({ error: "missing_secret" }, 401) };
+  }
+  if (!timingSafeEqualString(secret, provided)) {
+    return { ok: false, response: json({ error: "invalid_secret" }, 401) };
+  }
+
   const timestamp = request.headers.get("x-lendloop-timestamp") ?? "";
-  const signature = request.headers.get("x-lendloop-signature") ?? "";
-  if (!timestamp || !signature) {
-    return { ok: false, response: json({ error: "missing_signature" }, 401) };
+  if (!isFreshTimestamp(timestamp)) {
+    return { ok: false, response: json({ error: "timestamp_out_of_window" }, 401) };
   }
 
   const rawBody = await request.text();
@@ -43,18 +60,14 @@ async function verifyInbound(
     return { ok: false, response: json({ error: "body_too_large" }, 413) };
   }
 
-  const url = new URL(request.url);
-  const result = await verifyRequestSignature({
-    secret,
-    timestamp,
-    signature,
-    method: request.method,
-    path: `${url.pathname}${url.search}`,
-    body: rawBody,
-  });
-  if (!result.ok) {
-    return { ok: false, response: json({ error: result.reason }, 401) };
+  const bodyHash = (request.headers.get("x-lendloop-body-sha256") ?? "").toLowerCase();
+  if (!bodyHash) {
+    return { ok: false, response: json({ error: "missing_body_hash" }, 401) };
   }
+  if (bodyHash !== (await sha256Hex(rawBody)).toLowerCase()) {
+    return { ok: false, response: json({ error: "invalid_body_hash" }, 401) };
+  }
+
   return { ok: true, rawBody };
 }
 
@@ -70,7 +83,7 @@ http.route({
   path: "/automation/overdue",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const verified = await verifyInbound(request, "N8N_TO_CONVEX_SECRET");
+    const verified = await verifyInbound(request);
     if (!verified.ok) return verified.response;
 
     let body: unknown;
@@ -97,7 +110,7 @@ http.route({
   path: "/automation/reminder-result",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const verified = await verifyInbound(request, "N8N_TO_CONVEX_SECRET");
+    const verified = await verifyInbound(request);
     if (!verified.ok) return verified.response;
 
     let body: unknown;
@@ -121,7 +134,7 @@ http.route({
   path: "/automation/notification-claim",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const verified = await verifyInbound(request, "N8N_TO_CONVEX_SECRET");
+    const verified = await verifyInbound(request);
     if (!verified.ok) return verified.response;
 
     let body: unknown;
@@ -145,7 +158,7 @@ http.route({
   path: "/automation/notification-result",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const verified = await verifyInbound(request, "N8N_TO_CONVEX_SECRET");
+    const verified = await verifyInbound(request);
     if (!verified.ok) return verified.response;
 
     let body: unknown;

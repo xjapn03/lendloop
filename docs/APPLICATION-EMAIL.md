@@ -30,7 +30,7 @@ the requested stack: Next.js App Router, Clerk, Convex, n8n, and TypeScript.
 
 A security/privacy consideration I implemented: object-level authorization is
 enforced inside Convex, not just in the UI; the public query exposes only tool
-name/category/availability; automation traffic is HMAC-signed in both directions
+name/category/availability; automation traffic uses Header Auth credentials and a body hash in both directions
 with a replay window; and reminder write-backs are idempotent by `reminderKey`.
 In a healthcare context I would add PHI minimization, retention policies,
 immutable audit storage, BAA-covered vendors, and periodic access reviews.

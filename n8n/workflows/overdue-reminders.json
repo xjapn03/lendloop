@@ -24,10 +24,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nif (!base || !secret) return [{ json: { error: 'missing_configuration' } }];\nconst tz = $env.LENDLOOP_TIMEZONE || 'America/Bogota';\nconst date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst path = '/automation/overdue';\nconst body = JSON.stringify({ date });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { date, url: base + path, body, timestamp, signature } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst tz = 'America/Bogota';\nconst date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst body = JSON.stringify({ date });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { date, url: base + '/automation/overdue', body, timestamp, bodyHash } }];"
       },
       "id": "lendloop-overdue-sign-get",
-      "name": "Sign overdue request",
+      "name": "Prepare overdue request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -37,6 +37,8 @@
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -51,8 +53,12 @@
               "value": "={{ $json.timestamp }}"
             },
             {
-              "name": "X-LendLoop-Signature",
-              "value": "=sha256={{ $json.signature }}"
+              "name": "X-LendLoop-Body-SHA256",
+              "value": "={{ $json.bodyHash }}"
+            },
+            {
+              "name": "X-LendLoop-Key-Id",
+              "value": "v1"
             }
           ]
         },
@@ -68,6 +74,12 @@
       "name": "Fetch overdue loans",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop outbound secret"
+        }
+      },
       "position": [
         -180,
         0
@@ -92,11 +104,11 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
+        "fromEmail": "LendLoop <notifications@juanperaza.dev>",
         "toEmail": "={{ $json.borrowerEmail }}",
         "subject": "=LendLoop: {{ $json.toolName }} is overdue",
         "emailFormat": "text",
-        "text": "=Hello {{ $json.borrowerName }},\n\nThe loan for \"{{ $json.toolName }}\" was due on {{ $json.endDate }} and is {{ $json.daysOverdue }} day(s) overdue.\n\nPlease coordinate the return with the owner, or open LendLoop: {{ $env.LENDLOOP_APP_URL }}/dashboard/requests\n\nThis is an automated reminder.",
+        "text": "=Hello {{ $json.borrowerName }},\n\nThe loan for \"{{ $json.toolName }}\" was due on {{ $json.endDate }} and is {{ $json.daysOverdue }} day(s) overdue.\n\nPlease coordinate the return with the owner, or open LendLoop: https://lendloop.juanperaza.dev/dashboard/requests\n\nThis is an automated reminder.",
         "options": {}
       },
       "id": "lendloop-overdue-email",
@@ -120,10 +132,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst reminder = $('Split reminders').item.json;\nif (!base || !secret) return [{ json: { error: 'missing_configuration' } }];\nconst body = JSON.stringify({\n  reminderKey: reminder.reminderKey,\n  status: 'sent',\n});\nconst path = '/automation/reminder-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, reminderKey: reminder.reminderKey } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst reminder = $('Split reminders').item.json;\nconst body = JSON.stringify({\n  reminderKey: reminder.reminderKey,\n  status: 'sent',\n});\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { url: base + '/automation/reminder-result', body, timestamp, bodyHash, reminderKey: reminder.reminderKey } }];"
       },
       "id": "lendloop-overdue-sign-result",
-      "name": "Sign sent result",
+      "name": "Prepare sent result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -133,10 +145,10 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET;\nconst reminder = $('Split reminders').item.json;\nif (!base || !secret) return [{ json: { error: 'missing_configuration' } }];\nconst errorMessage = String($json.error?.message ?? $json.error ?? 'email_failed').slice(0, 500);\nconst body = JSON.stringify({\n  reminderKey: reminder.reminderKey,\n  status: 'failed',\n  error: errorMessage,\n});\nconst path = '/automation/reminder-result';\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst digest = crypto.createHash('sha256').update(body).digest('hex');\nconst canonical = timestamp + '.POST.' + path + '.' + digest;\nconst signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');\nreturn [{ json: { url: base + path, body, timestamp, signature, reminderKey: reminder.reminderKey } }];"
+        "jsCode": "const crypto = require('crypto');\nconst base = 'https://colorless-cat-417.convex.site';\nconst reminder = $('Split reminders').item.json;\nconst errorMessage = String($json.error?.message ?? $json.error ?? 'email_failed').slice(0, 500);\nconst body = JSON.stringify({\n  reminderKey: reminder.reminderKey,\n  status: 'failed',\n  error: errorMessage,\n});\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst bodyHash = crypto.createHash('sha256').update(body).digest('hex');\nreturn [{ json: { url: base + '/automation/reminder-result', body, timestamp, bodyHash, reminderKey: reminder.reminderKey } }];"
       },
       "id": "lendloop-overdue-sign-failed",
-      "name": "Sign failed result",
+      "name": "Prepare failed result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -146,6 +158,8 @@
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -160,8 +174,12 @@
               "value": "={{ $json.timestamp }}"
             },
             {
-              "name": "X-LendLoop-Signature",
-              "value": "=sha256={{ $json.signature }}"
+              "name": "X-LendLoop-Body-SHA256",
+              "value": "={{ $json.bodyHash }}"
+            },
+            {
+              "name": "X-LendLoop-Key-Id",
+              "value": "v1"
             }
           ]
         },
@@ -177,6 +195,12 @@
       "name": "Write reminder result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop outbound secret"
+        }
+      },
       "position": [
         700,
         -40
@@ -187,6 +211,8 @@
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -201,8 +227,12 @@
               "value": "={{ $json.timestamp }}"
             },
             {
-              "name": "X-LendLoop-Signature",
-              "value": "=sha256={{ $json.signature }}"
+              "name": "X-LendLoop-Body-SHA256",
+              "value": "={{ $json.bodyHash }}"
+            },
+            {
+              "name": "X-LendLoop-Key-Id",
+              "value": "v1"
             }
           ]
         },
@@ -218,6 +248,12 @@
       "name": "Write failed result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
+          "name": "LendLoop outbound secret"
+        }
+      },
       "position": [
         700,
         180
@@ -228,8 +264,8 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
-        "toEmail": "={{ $env.LENDLOOP_ALERT_EMAIL }}",
+        "fromEmail": "LendLoop <notifications@juanperaza.dev>",
+        "toEmail": "juan.perazap03@gmail.com",
         "subject": "=LendLoop overdue workflow failed",
         "emailFormat": "text",
         "text": "=An overdue reminder failed. Check the n8n execution and Convex logs.",
@@ -259,14 +295,14 @@
       "main": [
         [
           {
-            "node": "Sign overdue request",
+            "node": "Prepare overdue request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Sign overdue request": {
+    "Prepare overdue request": {
       "main": [
         [
           {
@@ -303,21 +339,21 @@
       "main": [
         [
           {
-            "node": "Sign sent result",
+            "node": "Prepare sent result",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Sign failed result",
+            "node": "Prepare failed result",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Sign sent result": {
+    "Prepare sent result": {
       "main": [
         [
           {
@@ -328,7 +364,7 @@
         ]
       ]
     },
-    "Sign failed result": {
+    "Prepare failed result": {
       "main": [
         [
           {

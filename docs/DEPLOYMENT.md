@@ -81,15 +81,18 @@ npx convex env set CLERK_JWT_ISSUER_DOMAIN https://clerk.yourdomain.com
 npx convex env set ADMIN_EMAILS you@example.com
 npx convex env set APP_TIMEZONE America/Bogota
 npx convex env set N8N_WEBHOOK_URL https://n8n.example.com/webhook/lendloop/request-event
-npx convex env set CONVEX_TO_N8N_SECRET "$(openssl rand -hex 32)"
-npx convex env set N8N_TO_CONVEX_SECRET "$(openssl rand -hex 32)"
+INBOUND=$(openssl rand -hex 32)
+OUTBOUND=$(openssl rand -hex 32)
+npx convex env set CONVEX_TO_N8N_SECRET "$INBOUND"
+npx convex env set N8N_TO_CONVEX_SECRETS "{\"v1\":\"$OUTBOUND\"}"
 npx convex env set DISCORD_ALERT_WEBHOOK_URL "https://discord.com/api/webhooks/..."  # optional but recommended
 ```
 
 The issuer is the Clerk production Frontend API URL (`https://clerk.<domain>`),
-not the development `*.clerk.accounts.dev` host. Copy the two HMAC values into the
-n8n environment as `LENDLOOP_INBOUND_SECRET` and `LENDLOOP_OUTBOUND_SECRET`; they
-must match the Convex `CONVEX_TO_N8N_SECRET` / `N8N_TO_CONVEX_SECRET` values.
+not the development `*.clerk.accounts.dev` host. Create two n8n **Header Auth**
+credentials with header `X-LendLoop-Secret`: `LendLoop inbound secret` (value =
+`CONVEX_TO_N8N_SECRET`) and `LendLoop outbound secret` (value = the `v1` entry in
+`N8N_TO_CONVEX_SECRETS`). Select them on the Webhook and HTTP Request nodes.
 
 ## 3. GitHub Actions
 
@@ -103,15 +106,12 @@ Environment **secrets** (environment `production`):
 | `CLERK_SECRET_KEY` | Runtime auth (secret) |
 | `POSTGRES_PASSWORD` | n8n database (secret) |
 | `N8N_ENCRYPTION_KEY` | n8n credential encryption (secret) |
-| `LENDLOOP_INBOUND_SECRET` | Convex → n8n HMAC (secret) |
-| `LENDLOOP_OUTBOUND_SECRET` | n8n → Convex HMAC (secret) |
-| `DISCORD_ALERT_WEBHOOK_URL` | Discord webhook for operator alerts (secret, Convex env) |
 | `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC role that opens/closes the runner SSH port |
 
 Environment **variables** (not secrets): `APP_DOMAIN`, `N8N_DOMAIN`, `ACME_EMAIL`,
 `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CONVEX_URL`,
-`NEXT_PUBLIC_CONVEX_SITE_URL`, `NEXT_PUBLIC_APP_URL`, `LENDLOOP_FROM_EMAIL`,
-`LENDLOOP_ALERT_EMAIL`, `AWS_REGION` (`us-east-2`), `LIGHTSAIL_INSTANCE`
+`NEXT_PUBLIC_CONVEX_SITE_URL`, `NEXT_PUBLIC_APP_URL`, `LENDLOOP_TIMEZONE`,
+`AWS_REGION` (`us-east-2`), `LIGHTSAIL_INSTANCE`
 (`lendloop-app`). The `NEXT_PUBLIC_*` values are intentionally public and
 are baked into the image at build time.
 
@@ -142,10 +142,14 @@ After the first deploy:
 3. Create the `LendLoop Discord alerts` credential (Discord → Webhook URL) and
    select it in the error workflow’s **Discord alert** node. The error workflow
    posts to both email and Discord; one channel failing does not stop the other.
-4. Import the three workflow JSON files.
-5. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
-6. Activate the request and overdue workflows.
-7. Run a signed test with `scripts/sign-webhook.mjs` against the public webhook.
+4. Create two **Header Auth** credentials with header `X-LendLoop-Secret`:
+   `LendLoop inbound secret` (Convex `CONVEX_TO_N8N_SECRET`) and
+   `LendLoop outbound secret` (the `v1` value in `N8N_TO_CONVEX_SECRETS`).
+5. Import the three workflow JSON files and select the inbound credential on the
+   Webhook node and the outbound credential on every HTTP Request node.
+6. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
+7. Activate the request and overdue workflows.
+8. Run an authenticated test with `scripts/sign-webhook.mjs` against the public webhook.
 
 `N8N_ENCRYPTION_KEY` must stay stable. Back it up with the Postgres volume; without
 it, stored credentials are unreadable.
@@ -175,7 +179,7 @@ curl -fsS https://n8n.example.com/healthz
 - CloudWatch agent or UptimeRobot for availability; structured logs, `/api/health`,
   and the admin automation log for failures. Add Sentry/Datadog only if you adopt
   and configure them.
-- Rotate HMAC secrets with a dual-accept window.
+- Rotate webhook secrets with a key-id dual-accept window.
 - Patch the host monthly; `docker compose pull` for image updates.
 - Rollback: deploy the previous image tag and `docker compose up -d`. The demo
   keeps the pre-production image as `localhost/lendloop:prod-devclerk` on the host

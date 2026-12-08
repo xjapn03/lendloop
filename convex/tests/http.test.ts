@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { internal } from "../_generated/api";
-import { signRequest } from "../lib/hmac";
+import { sha256Hex } from "../lib/webhookAuth";
 import schema from "../schema";
 
 const modules = import.meta.glob("../**/*.ts");
@@ -11,17 +11,17 @@ function dateOnly(offsetDays: number): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-async function signedHeaders(
-  method: string,
-  path: string,
+async function authHeaders(
   body = "",
+  overrides: Record<string, string> = {},
 ): Promise<Record<string, string>> {
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = await signRequest({ secret: SECRET, timestamp, method, path, body });
   return {
     "Content-Type": "application/json",
-    "X-LendLoop-Timestamp": timestamp,
-    "X-LendLoop-Signature": `sha256=${signature}`,
+    "X-LendLoop-Secret": SECRET,
+    "X-LendLoop-Key-Id": "v1",
+    "X-LendLoop-Timestamp": String(Math.floor(Date.now() / 1000)),
+    "X-LendLoop-Body-SHA256": await sha256Hex(body),
+    ...overrides,
   };
 }
 
@@ -95,7 +95,7 @@ describe("signed automation HTTP endpoints", () => {
     await expect(response.json()).resolves.toMatchObject({ status: "ok" });
   });
 
-  it("rejects a request without a signature", async () => {
+  it("rejects a request without a shared secret", async () => {
     const t = convexTest(schema, modules);
     const response = await t.fetch("/automation/overdue", {
       method: "POST",
@@ -105,12 +105,46 @@ describe("signed automation HTTP endpoints", () => {
     expect(response.status).toBe(401);
   });
 
+  it("rejects a wrong secret, tampered body, and stale timestamp", async () => {
+    const t = convexTest(schema, modules);
+    const path = "/automation/overdue";
+    const body = JSON.stringify({ date: dateOnly(0) });
+    const headers = await authHeaders(body);
+
+    const wrongSecret = await t.fetch(path, {
+      method: "POST",
+      headers: { ...headers, "X-LendLoop-Secret": "wrong" },
+      body,
+    });
+    expect(wrongSecret.status).toBe(401);
+
+    const tampered = await t.fetch(path, {
+      method: "POST",
+      headers,
+      body: body.replace("}", ',"tampered":true}'),
+    });
+    expect(tampered.status).toBe(401);
+
+    const stale = await t.fetch(path, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "X-LendLoop-Timestamp": String(Math.floor(Date.now() / 1000) - 1_000),
+      },
+      body,
+    });
+    expect(stale.status).toBe(401);
+
+    const valid = await t.fetch(path, { method: "POST", headers, body });
+    expect(valid.status).toBe(200);
+  });
+
   it("returns reminders for a signed POST and is not a GET", async () => {
     const t = convexTest(schema, modules);
     const { loanId } = await seedOverdueLoan(t);
     const path = "/automation/overdue";
     const body = JSON.stringify({ date: dateOnly(0) });
-    const headers = await signedHeaders("POST", path, body);
+    const headers = await authHeaders(body);
 
     const response = await t.fetch(path, { method: "POST", headers, body });
     expect(response.status).toBe(200);
@@ -138,7 +172,7 @@ describe("signed automation HTTP endpoints", () => {
       const body = JSON.stringify({ eventKey, deliveryId });
       const response = await t.fetch(path, {
         method: "POST",
-        headers: await signedHeaders("POST", path, body),
+        headers: await authHeaders(body),
         body,
       });
       expect(response.status).toBe(200);
@@ -202,7 +236,7 @@ describe("signed automation HTTP endpoints", () => {
     });
     const stale = await t.fetch(path, {
       method: "POST",
-      headers: await signedHeaders("POST", path, staleBody),
+      headers: await authHeaders(staleBody),
       body: staleBody,
     });
     expect(stale.status).toBe(200);
@@ -215,7 +249,7 @@ describe("signed automation HTTP endpoints", () => {
     });
     const current = await t.fetch(path, {
       method: "POST",
-      headers: await signedHeaders("POST", path, currentBody),
+      headers: await authHeaders(currentBody),
       body: currentBody,
     });
     expect(current.status).toBe(200);
@@ -245,7 +279,7 @@ describe("signed automation HTTP endpoints", () => {
     const failedBody = JSON.stringify({ eventKey, status: "failed", error: "smtp down" });
     const failed = await t.fetch(path, {
       method: "POST",
-      headers: await signedHeaders("POST", path, failedBody),
+      headers: await authHeaders(failedBody),
       body: failedBody,
     });
     expect(failed.status).toBe(200);
@@ -277,7 +311,7 @@ describe("signed automation HTTP endpoints", () => {
     });
     const response = await t.fetch(path, {
       method: "POST",
-      headers: await signedHeaders("POST", path, body),
+      headers: await authHeaders(body),
       body,
     });
     expect(response.status).toBe(200);

@@ -92,12 +92,15 @@ Update the existing `LendLoop SMTP` credential (id `lendloopsmtp0001`) in n8n wi
 the host, port, user, and password above. The workflows reference this credential
 by id, so no workflow edit is needed.
 
-Set `LENDLOOP_FROM_EMAIL`, `LENDLOOP_ALERT_EMAIL`, and `LENDLOOP_TIMEZONE` in the
-host `.env` and the GitHub `production` environment variables.
+The From and alert addresses are embedded in the workflows by
+`npm run workflows:generate` (override with `LENDLOOP_FROM_EMAIL` and
+`LENDLOOP_ALERT_EMAIL` when generating for another environment). `LENDLOOP_TIMEZONE`
+stays in the n8n host environment.
 
 ## 6. Verify
 
-Send a signed webhook with the same inbound secret as Convex:
+Send an authenticated test webhook with the value of the n8n `LendLoop inbound
+secret` Header Auth credential (the same value as Convex `CONVEX_TO_N8N_SECRET`):
 
 ```bash
 LENDLOOP_SECRET=... WEBHOOK_URL=https://n8n.juanperaza.dev/webhook/lendloop/request-event \
