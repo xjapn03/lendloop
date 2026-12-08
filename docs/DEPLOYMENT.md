@@ -14,8 +14,10 @@ Estimated cost: **~$14–15/month** plus an optional domain.
 - Auth: Clerk development instance with a `convex` JWT template; the dashboard and
   a signed-in Playwright run are verified. Sign up with the email in `ADMIN_EMAILS`
   to receive the Admin role.
-- n8n: the instance is live and healthy; import the workflows and add the SMTP
-  credential in the n8n UI to enable outbound email.
+- n8n: the instance is live; the three workflows are imported, the request and
+  overdue workflows are active, and the error workflow is linked. The owner account
+  is configured. SMTP points at an Ethereal test account, so emails are accepted
+  and captured by the test mailbox rather than delivered to the recipient.
 
 ## AWS Builder credits
 
