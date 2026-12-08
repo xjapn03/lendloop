@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Sends a signed test webhook to a local or remote n8n workflow.
+ * Sends an authenticated test webhook to a local or remote n8n workflow.
  *
  * Usage:
  *   LENDLOOP_SECRET=... WEBHOOK_URL=http://localhost:5678/webhook/lendloop/request-event \
@@ -8,7 +8,7 @@
  *
  * Use LENDLOOP_SECRET=wrong to verify that the receiver returns 401.
  */
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const secret = process.env.LENDLOOP_SECRET;
 const webhookUrl =
@@ -17,7 +17,7 @@ const appUrl = process.env.LENDLOOP_APP_URL ?? "http://localhost:3000";
 const recipientEmail = process.env.TEST_RECIPIENT ?? "demo@example.com";
 
 if (!secret) {
-  console.error("Set LENDLOOP_SECRET to the same value as LENDLOOP_INBOUND_SECRET.");
+  console.error("Set LENDLOOP_SECRET to the value of the inbound n8n Header Auth credential.");
   process.exit(1);
 }
 
@@ -44,18 +44,16 @@ const payload = {
 
 const rawBody = JSON.stringify(payload);
 const timestamp = String(Math.floor(Date.now() / 1000));
-const url = new URL(webhookUrl);
-const path = `${url.pathname}${url.search}`;
 const digest = createHash("sha256").update(rawBody).digest("hex");
-const canonical = `${timestamp}.POST.${path}.${digest}`;
-const signature = createHmac("sha256", secret).update(canonical).digest("hex");
 
 const response = await fetch(webhookUrl, {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
+    "X-LendLoop-Secret": secret,
+    "X-LendLoop-Key-Id": process.env.LENDLOOP_KEY_ID ?? "v1",
     "X-LendLoop-Timestamp": timestamp,
-    "X-LendLoop-Signature": `sha256=${signature}`,
+    "X-LendLoop-Body-SHA256": digest,
     "X-LendLoop-Idempotency-Key": eventId,
   },
   body: rawBody,

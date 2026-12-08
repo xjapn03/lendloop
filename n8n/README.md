@@ -1,12 +1,12 @@
 # n8n workflows
 
 LendLoop uses three importable workflows. They are committed as JSON and contain
-**no secret values**: secrets are read from n8n environment variables, and the
-SMTP credential is a named placeholder created in the n8n UI.
+**no secret values**: secrets live in n8n credentials, and the JSON uses named
+placeholders created in the n8n UI.
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `request-notification.json` | Convex-signed webhook | Verifies HMAC, claims the event, sends one email, and writes the result back |
+| `request-notification.json` | Header Auth webhook | Verifies timestamp/body hash, claims the event, sends one email, and writes the result back |
 | `overdue-reminders.json` | Daily schedule (08:00 UTC) | Fetches overdue loans from Convex, emails borrowers, writes results back |
 | `error-handler.json` | Error Trigger | Emails and posts a Discord alert for failed runs |
 
@@ -44,23 +44,34 @@ open each main workflow → **Settings** → **Error Workflow** and select
 N8N_BASE_URL=https://n8n.example.com N8N_API_KEY=... npm run workflows:link-error
 ```
 
-### Environment variables
+### Credentials and configuration
 
-The Code nodes read:
+The workflows use n8n credentials, not environment-variable secrets:
 
-- `LENDLOOP_INBOUND_SECRET` — verifies Convex → n8n webhooks.
-- `LENDLOOP_OUTBOUND_SECRET` — signs n8n → Convex requests.
-- `CONVEX_SITE_URL` — Convex HTTP actions base URL (`*.convex.site`).
-- `LENDLOOP_TIMEZONE` — the zone used to compute the overdue date (default
-  `America/Bogota`).
-- `LENDLOOP_APP_URL`, `LENDLOOP_FROM_EMAIL`, `LENDLOOP_ALERT_EMAIL`.
+- `LendLoop inbound secret` — **Header Auth** credential with header
+  `X-LendLoop-Secret`, selected on the Webhook node. Convex sends the same value
+  as `CONVEX_TO_N8N_SECRET`.
+- `LendLoop outbound secret` — **Header Auth** credential with header
+  `X-LendLoop-Secret`, selected on every HTTP Request node. Convex reads it from
+  `N8N_TO_CONVEX_SECRETS`, a JSON map keyed by `X-LendLoop-Key-Id`
+  (for example `{"v1":"..."}`), or from `N8N_TO_CONVEX_SECRET` for local setups.
+- `LendLoop SMTP` — the SMTP credential.
+- `LendLoop Discord alerts` — the Discord webhook credential.
+
+The exported JSON contains placeholders only; create the credentials in the n8n
+UI and select them. Non-secret values (Convex site URL, app URL, From/alert
+email, timezone) are embedded by `npm run workflows:generate`; override them with
+`CONVEX_SITE_URL`, `LENDLOOP_APP_URL`, `LENDLOOP_FROM_EMAIL`,
+`LENDLOOP_ALERT_EMAIL`, and `LENDLOOP_TIMEZONE` when generating for another
+environment. `N8N_BLOCK_ENV_ACCESS_IN_NODE` is `true`.
 
 In Convex, set the matching values:
 
 ```bash
 npx convex env set N8N_WEBHOOK_URL https://n8n.example.com/webhook/lendloop/request-event
-npx convex env set CONVEX_TO_N8N_SECRET "$LENDLOOP_INBOUND_SECRET"
-npx convex env set N8N_TO_CONVEX_SECRET "$LENDLOOP_OUTBOUND_SECRET"
+npx convex env set CONVEX_TO_N8N_SECRET "<inbound secret>"
+npx convex env set N8N_TO_CONVEX_SECRETS '{"v1":"<outbound secret>"}'
+npx convex env set DISCORD_ALERT_WEBHOOK_URL "https://discord.com/api/webhooks/..."  # optional
 ```
 
 ## Exposing local n8n to Convex Cloud

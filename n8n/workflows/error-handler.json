@@ -28,8 +28,8 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
-        "toEmail": "={{ $env.LENDLOOP_ALERT_EMAIL }}",
+        "fromEmail": "LendLoop <notifications@juanperaza.dev>",
+        "toEmail": "juan.perazap03@gmail.com",
         "subject": "={{ $json.subject }}",
         "emailFormat": "text",
         "text": "={{ $json.text }}",

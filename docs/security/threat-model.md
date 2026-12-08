@@ -5,7 +5,7 @@
 - Tool listings and loan history (low sensitivity, but personal).
 - Display names and verified email addresses used for notifications.
 - Role and trusted-lender state.
-- HMAC secrets, Clerk secret key, n8n encryption key, SMTP credentials.
+- Webhook secrets, Clerk secret key, n8n encryption key, SMTP credentials.
 - Availability and integrity of the automation flows.
 
 ## Actors
@@ -21,8 +21,8 @@
 
 - Browser → Next.js (Clerk session; untrusted input).
 - Browser → Convex (Clerk JWT; public functions directly reachable).
-- Convex action → n8n webhook (public HTTPS; HMAC).
-- n8n → Convex HTTP actions (public HTTPS; HMAC).
+- Convex action → n8n webhook (public HTTPS; Header Auth + body hash).
+- n8n → Convex HTTP actions (public HTTPS; Header Auth + body hash).
 - CI → Lightsail over SSH (deploy key).
 - n8n → SMTP provider (credential).
 
@@ -34,9 +34,9 @@
 | User approves a request on someone else’s tool | Elevation | High | High | Owner check in `approve`/`decline` | RBAC test |
 | User sets own role or trusted flag | Elevation | Medium | High | Client cannot submit role; admin-only mutation | RBAC test |
 | IDOR on request activity | Information disclosure | Medium | Medium | Participant/admin check in `activity` | Code review + test |
-| Forged Convex → n8n webhook | Spoofing | High | Medium | HMAC-SHA256, timestamp window, constant-time compare | `tests/hmac.test.ts`, n8n test script |
-| Forged n8n → Convex reminder write | Spoofing | High | High | Separate HMAC secret, timestamp window, raw body | HMAC test + HTTP action review |
-| Replay of a valid webhook | Replay | Medium | Medium | 300s window, event/reminder idempotency keys | HMAC + automation test |
+| Forged Convex → n8n webhook | Spoofing | High | Medium | Header Auth credential, timestamp window, body SHA-256, constant-time compare | `tests/webhookAuth.test.ts`, n8n test script |
+| Forged n8n → Convex reminder write | Spoofing | High | High | Separate Header Auth credential, timestamp window, raw body hash | Webhook auth test + HTTP action review |
+| Replay of a valid webhook | Replay | Medium | Medium | 300s window, body hash, event/reminder idempotency keys | Webhook auth + automation test |
 | Duplicate reminder emails on retry | DoS / nuisance | High | Medium | `reminderKey` unique-per-date, `completeReminder` no-op | `convex/tests/automation.test.ts` |
 | Overlapping approved loans | Integrity | Medium | Medium | Re-check overlap inside `approve` | RBAC test |
 | Secrets leaked in workflow JSON | Information disclosure | Medium | High | Env/credentials, placeholders, `workflows:check`, gitleaks | CI |
@@ -54,6 +54,6 @@
 - Convex Cloud is a third-party dependency outside AWS.
 - n8n static data is not used for deduplication; delivery is at-least-once at the
   workflow level, while Convex write-backs and reminder rows are idempotent.
-- The demo does not implement per-IP rate limiting on the public webhook. HMAC and
+- The demo does not implement per-IP rate limiting on the public webhook. Header Auth and
   body-size limits reduce abuse; production should add edge rate limits/WAF.
 - No legal compliance claim is made. LendLoop does not process PHI.
