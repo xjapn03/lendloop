@@ -43,10 +43,10 @@ overdue reminders with signed, idempotent integration in both directions.
 
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
-| N8N-1 | Convex shall call an n8n webhook when a request is created or changes status. | Signed POST with eventId, HMAC, timestamp; retries with backoff |
+| N8N-1 | Convex shall call an n8n webhook when a request is created or changes status. | Header Auth POST with eventId, timestamp, body hash; retries with backoff |
 | N8N-2 | The workflow shall notify the relevant user with only needed fields. | Payload has tool name/category/dates/status, recipient name/email, actor name; no description/address/IDs |
-| N8N-3 | A scheduled workflow shall fetch overdue loans, remind borrowers, and write results back. | Daily 08:00 UTC; signed GET/POST; reminderKey per loan/date |
-| N8N-4 | Both directions shall verify HMAC signatures. | Invalid signature returns 401; timestamp window enforced; constant-time compare |
+| N8N-3 | A scheduled workflow shall fetch overdue loans, remind borrowers, and write results back. | Daily 08:00 UTC; Header Auth GET/POST; reminderKey per loan/date |
+| N8N-4 | Both directions shall verify Header Auth secrets, timestamps, and body hashes. | Invalid secret/hash returns 401; timestamp window enforced; constant-time compare |
 | N8N-5 | Write-backs shall be idempotent. | Repeated reminderKey/eventKey creates no duplicate row or reminder |
 | N8N-6 | Failures shall be visible and retried. | n8n retry settings, Convex action retries, error workflow, admin-visible activity |
 | N8N-7 | Secrets shall stay out of code and exported workflow JSON. | `.env.example` placeholders; workflow secret scan passes |
@@ -57,7 +57,7 @@ overdue reminders with signed, idempotent integration in both directions.
 - README with local setup, environment variables, architecture, security/data-minimization decisions, and production notes.
 - Exported n8n workflows in `n8n/workflows/`.
 - Docker Compose for local n8n and production deployment.
-- Tests: date/HMAC unit tests, Convex RBAC/idempotency tests, Playwright public smoke test.
+- Tests: date/webhook-auth unit tests, Convex RBAC/idempotency tests, Playwright public smoke test.
 
 ## Non-goals
 

@@ -8,7 +8,7 @@ flowchart LR
   admin[Administrator] -->|HTTPS| app
   app -->|JWT| clerk[Clerk]
   app -->|queries + mutations| convex[Convex Cloud]
-  convex -->|signed webhook| n8n[n8n 2.x self-hosted]
+  convex -->|Header Auth webhook| n8n[n8n 2.x self-hosted]
   n8n -->|signed GET/POST| convex
   n8n --> mail[SMTP / Mailpit / Resend]
   convex --- db[(Convex database)]
@@ -23,7 +23,7 @@ flowchart LR
 | Next.js 16 (App Router) | Public board, dashboard, Clerk UI, health route | Browser-facing; never the authorization source |
 | Clerk | Identity provider, JWT template `convex` | External identity trust domain |
 | Convex | Schema, queries, mutations, actions, HTTP actions, RBAC | Authoritative application boundary |
-| n8n | Webhook receiver, scheduled reminder workflow, error workflow, email | Automation trust domain; only signed payloads |
+| n8n | Webhook receiver, scheduled reminder workflow, error workflow, email | Automation trust domain; Header Auth + body hash only |
 | Caddy | TLS termination, reverse proxy, security headers | Edge |
 | Postgres | n8n state only (not app data) | Private Compose network |
 | Lightsail | Single host for Next.js + n8n + Postgres | AWS account boundary |
@@ -40,8 +40,8 @@ sequenceDiagram
   C->>C: verify Clerk identity, ownership, overlap
   C->>C: insert pending + auditLog
   C-->>B: requestId
-  C->>N: POST signed request.created (minimal payload)
-  N->>N: verify HMAC + timestamp
+  C->>N: POST Header Auth request.created (minimal payload)
+  N->>N: verify Header Auth + timestamp + body hash
   N->>E: send notification
   N-->>C: 200
   C->>C: automationEvents = sent
@@ -56,11 +56,11 @@ sequenceDiagram
   participant N as n8n
   participant E as Email
   S->>N: daily 08:00 UTC
-  N->>C: GET /automation/overdue?date=… (HMAC)
+  N->>C: GET /automation/overdue?date=… (Header Auth)
   C->>C: prepareOverdue inserts pending reminder once
   C-->>N: reminders[] (minimal fields)
   N->>E: send reminder per borrower
-  N->>C: POST /automation/reminder-result (HMAC)
+  N->>C: POST /automation/reminder-result (Header Auth)
   C->>C: completeReminder idempotent by reminderKey
 ```
 

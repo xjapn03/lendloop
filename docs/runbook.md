@@ -11,11 +11,13 @@ docker compose -f /opt/lendloop/compose.yaml logs --tail=200 app
 
 ## n8n webhook returns 401
 
-1. Confirm both sides use the same secret (`LENDLOOP_INBOUND_SECRET` ↔
-   `CONVEX_TO_N8N_SECRET`).
-2. Check the host clock (`timedatectl`); the window is 300 seconds.
-3. Confirm the Webhook node has **Raw Body** enabled.
-4. Re-run `node scripts/sign-webhook.mjs` against the same URL.
+1. Confirm the Webhook node uses the `LendLoop inbound secret` Header Auth
+   credential, with header `X-LendLoop-Secret` equal to Convex
+   `CONVEX_TO_N8N_SECRET`.
+2. Check the host clock (`timedatectl`); the timestamp window is 300 seconds.
+3. Confirm the Webhook node has **Raw Body** enabled and the body hash is intact.
+4. Re-run `LENDLOOP_SECRET=... node scripts/sign-webhook.mjs` against the same
+   URL.
 
 ## Reminder duplicates
 
@@ -53,13 +55,19 @@ The `N8N_ENCRYPTION_KEY` changed or was lost. Restore the key from the secret
 store and restart. If it is unrecoverable, recreate credentials and re-import the
 workflows; do not delete the Postgres volume first.
 
-## Rotate HMAC secrets
+## Rotate webhook secrets
 
-1. Generate a new secret.
-2. Update n8n env and Convex env.
-3. Restart n8n and deploy/restart the app.
-4. Keep the old secret accepted for one deployment window only if you implement
-   dual acceptance; otherwise expect in-flight requests to fail and be retried.
+1. Generate a new secret and choose a new key id (for example `v2`).
+2. Update the n8n `LendLoop inbound secret` and `LendLoop outbound secret`
+   Header Auth credentials.
+3. Convex: set `CONVEX_TO_N8N_SECRET` to the new inbound value and add the new
+   outbound value to `N8N_TO_CONVEX_SECRETS` while keeping the old key:
+   `{"v2":"<new>","v1":"<old>"}`.
+4. Update the outbound `X-LendLoop-Key-Id` header in the workflows to `v2` and
+   re-import them.
+5. Remove the old key from `N8N_TO_CONVEX_SECRETS` after in-flight requests
+   drain. Inbound rotation is atomic: update the credential and Convex env
+   together.
 
 ## Rollback
 

@@ -89,7 +89,7 @@ npx convex run seed:seed
 
 ```bash
 cp n8n/.env.example n8n/.env
-# edit n8n/.env: Postgres password, N8N_ENCRYPTION_KEY, secrets, URLs
+# edit n8n/.env: Postgres password, N8N_ENCRYPTION_KEY, LENDLOOP_TIMEZONE
 docker compose -f n8n/compose.yaml up -d
 ```
 
@@ -107,8 +107,9 @@ Mailpit UI: <http://localhost:8025>.
 
 - Convex local (host process) can call n8n at `http://localhost:5678`.
 - n8n (inside Docker) reaches Convex HTTP actions at
-  `http://host.docker.internal:3211` on Linux thanks to `extra_hosts`. Set
-  `CONVEX_SITE_URL` in `n8n/.env` accordingly.
+  `http://host.docker.internal:3211` on Linux thanks to `extra_hosts`. Generate
+  the workflows with `CONVEX_SITE_URL=http://host.docker.internal:3211 npm run
+  workflows:generate` and re-import them.
 - Convex **Cloud** cannot reach localhost. Use a tunnel:
   ```bash
   cloudflared tunnel --url http://localhost:5678
@@ -124,17 +125,21 @@ npx convex env set N8N_WEBHOOK_URL http://localhost:5678/webhook/lendloop/reques
 # npx convex env set N8N_WEBHOOK_URL https://xxx.trycloudflare.com/webhook/lendloop/request-event
 ```
 
+Create two **Header Auth** credentials in n8n with header `X-LendLoop-Secret`:
+`LendLoop inbound secret` and `LendLoop outbound secret`. Select the inbound one
+on the Webhook node and the outbound one on every HTTP Request node.
+
 Use the same secret values in both places:
 
 | Convex | n8n |
 |---|---|
-| `CONVEX_TO_N8N_SECRET` | `LENDLOOP_INBOUND_SECRET` |
-| `N8N_TO_CONVEX_SECRET` | `LENDLOOP_OUTBOUND_SECRET` |
+| `CONVEX_TO_N8N_SECRET` | `LendLoop inbound secret` (Header Auth) |
+| `N8N_TO_CONVEX_SECRET` (or `N8N_TO_CONVEX_SECRETS`) | `LendLoop outbound secret` (Header Auth) |
 
-Test the signature:
+Test the authentication:
 
 ```bash
-LENDLOOP_SECRET="$LENDLOOP_INBOUND_SECRET" \
+LENDLOOP_SECRET="<inbound credential value>" \
   WEBHOOK_URL="http://localhost:5678/webhook/lendloop/request-event" \
   node scripts/sign-webhook.mjs
 ```

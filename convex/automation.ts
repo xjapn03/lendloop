@@ -10,7 +10,7 @@ import {
 import { daysBetween, isValidDateOnly } from "./lib/dates";
 import { MAX_NOTIFICATION_ATTEMPTS, NOTIFICATION_LEASE_MS } from "./lib/constants";
 import { fail } from "./lib/errors";
-import { signRequest } from "./lib/hmac";
+import { sha256Hex } from "./lib/webhookAuth";
 import { automationStatusValidator } from "./lib/validators";
 
 async function upsertAutomationEvent(
@@ -270,23 +270,17 @@ export const notifyRequestEvent = internalAction({
 
     try {
       const body = JSON.stringify(payload);
-      const url = new URL(webhookUrl);
       const timestamp = String(Math.floor(Date.now() / 1000));
-      const path = `${url.pathname}${url.search}`;
-      const signature = await signRequest({
-        secret,
-        timestamp,
-        method: "POST",
-        path,
-        body,
-      });
+      const bodyHash = await sha256Hex(body);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(webhookUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "X-LendLoop-Secret": secret,
+          "X-LendLoop-Key-Id": process.env.CONVEX_TO_N8N_KEY_ID ?? "v1",
           "X-LendLoop-Timestamp": timestamp,
-          "X-LendLoop-Signature": `sha256=${signature}`,
+          "X-LendLoop-Body-SHA256": bodyHash,
           "X-LendLoop-Idempotency-Key": idempotencyKey,
         },
         body,
