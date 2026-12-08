@@ -137,7 +137,7 @@ export default function MyListingsPage() {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={`Remove ${deleting?.name ?? "this listing"}?`}
-        description="The listing disappears from the board and pending requests are cancelled. The audit log keeps the history."
+        description="The listing disappears from the board and pending requests are cancelled. If there are approved loans, removal is blocked until they are returned or cancelled."
         confirmLabel="Remove listing"
         destructive
         busy={busy}

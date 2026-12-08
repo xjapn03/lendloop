@@ -211,7 +211,8 @@ const crypto = require('crypto');
 const base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');
 const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 if (!base || !secret) return [{ json: { error: 'missing_configuration' } }];
-const date = new Date().toISOString().slice(0, 10);
+const tz = $env.LENDLOOP_TIMEZONE || 'America/Bogota';
+const date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const path = '/automation/overdue?date=' + encodeURIComponent(date);
 const timestamp = String(Math.floor(Date.now() / 1000));
 const digest = crypto.createHash('sha256').update('').digest('hex');
@@ -247,7 +248,7 @@ const overdueWorkflow = {
         rule: { interval: [{ field: "cronExpression", expression: "0 8 * * *" }] },
       },
       id: "lendloop-overdue-schedule",
-      name: "Daily 08:00 UTC",
+      name: "Daily 08:00 America/Bogota",
       type: "n8n-nodes-base.scheduleTrigger",
       typeVersion: 1.2,
       position: [-620, 0],
@@ -372,7 +373,7 @@ This is an automated reminder.`,
     },
   ],
   connections: {
-    "Daily 08:00 UTC": {
+    "Daily 08:00 America/Bogota": {
       main: [[{ node: "Sign overdue request", type: "main", index: 0 }]],
     },
     "Sign overdue request": {

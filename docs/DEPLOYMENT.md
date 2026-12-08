@@ -78,6 +78,7 @@ The instance gets:
 npx convex deploy
 npx convex env set CLERK_JWT_ISSUER_DOMAIN https://clerk.yourdomain.com
 npx convex env set ADMIN_EMAILS you@example.com
+npx convex env set APP_TIMEZONE America/Bogota
 npx convex env set N8N_WEBHOOK_URL https://n8n.example.com/webhook/lendloop/request-event
 npx convex env set CONVEX_TO_N8N_SECRET "$(openssl rand -hex 32)"
 npx convex env set N8N_TO_CONVEX_SECRET "$(openssl rand -hex 32)"
@@ -130,7 +131,9 @@ AWS access keys are stored in GitHub.
 
 After the first deploy:
 
-1. Open `https://n8n.example.com`, create the owner account.
+1. Open `https://n8n.example.com`, create the owner account. Set
+   `LENDLOOP_TIMEZONE=America/Bogota` (or your zone) so the 08:00 schedule and
+   the date sent to Convex match the neighborhood.
 2. Create the `LendLoop SMTP` credential (Resend/Brevo/SES SMTP).
 3. Import the three workflow JSON files.
 4. Set each workflow's **Error Workflow** to the error handler.

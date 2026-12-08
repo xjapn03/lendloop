@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { requireAdmin } from "./lib/auth";
 import { fail } from "./lib/errors";
+import { removeToolCascade } from "./lib/toolLifecycle";
 
 export const overview = query({
   args: {},
@@ -84,23 +85,6 @@ export const removeTool = mutation({
     const tool = await ctx.db.get(args.toolId);
     if (!tool || tool.isDeleted) fail("NOT_FOUND", "This tool no longer exists.");
 
-    const now = Date.now();
-    await ctx.db.patch(tool._id, { isDeleted: true, deletedAt: now, updatedAt: now });
-
-    const pending = await ctx.db
-      .query("loanRequests")
-      .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "pending"))
-      .collect();
-    for (const request of pending) {
-      await ctx.db.patch(request._id, { status: "cancelled", updatedAt: now });
-    }
-
-    await audit(ctx, {
-      actorId: admin._id,
-      action: "admin.tool_removed",
-      entityType: "tools",
-      entityId: tool._id,
-      metadata: { cancelledRequests: String(pending.length) },
-    });
+    await removeToolCascade(ctx, { actor: admin, tool, force: true });
   },
 });

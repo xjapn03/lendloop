@@ -37,16 +37,18 @@ TypeScript**.
 - **Browse** all tools with availability, condition, owner reputation, and category
   filter.
 - **My listings**: create, edit, and soft-delete tools.
-- **My requests**: request dates, cancel pending requests, mark approved loans
-  returned, and view automation activity.
-- **Incoming requests**: approve/decline requests for your tools, mark returned.
+- **My requests**: request dates, cancel pending requests, and view automation
+  activity. The owner (or an admin) confirms a return.
+- **Incoming requests**: approve/decline requests for your tools and confirm
+  returns.
 - **Admin**: remove any listing, inspect all loans, and grant/revoke the Trusted
   Lender badge.
 
 ### Roles and rules
 
 - `user`: own listings only; act only on requests involving their own tools or
-  their own borrowing.
+  their own borrowing. Borrowers cannot close an approved loan; only the tool
+  owner or an admin marks it returned.
 - `admin`: remove any listing, view all loans, manage Trusted Lender.
 - Authorization is enforced **inside Convex functions** with object-level checks.
   UI guards are defense in depth, never the policy.
@@ -60,6 +62,8 @@ TypeScript**.
 - **Error workflow:** failed runs are visible in n8n and emailed to the operator.
 - **Idempotent write-backs:** `reminderKey` and event keys prevent duplicate rows
   and reminders.
+- **Tool removal:** pending requests are cancelled; admins can force-cancel
+  approved loans, notify their borrowers, and stop reminders for that tool.
 - **Activity timeline:** each request shows “Request approved”, “Overdue reminder
   sent 2 days ago”, and failures.
 
@@ -105,15 +109,16 @@ Read the full C4 views, request/overdue sequences, and data model in
 - `automationEvents` — idempotency key, status, attempts, last error.
 - `auditLogs` — admin and ownership actions, IDs only (no message bodies).
 
-Dates are stored as `YYYY-MM-DD` (date-only), not instants, to avoid the classic
-midnight-UTC timezone bug.
+Dates are stored as `YYYY-MM-DD` (date-only), not instants. User-facing “today”
+uses `APP_TIMEZONE` (default `America/Bogota`), so an evening request in Bogotá
+is not rejected as “in the past” just because UTC has rolled over.
 
 ---
 
 ## Security highlights
 
 - **Object-level authorization in Convex** for every mutation: `requireUser`,
-  `requireAdmin`, `assertToolOwner`, `assertParticipant`.
+  `requireAdmin`, `assertToolOwner`.
 - **No client-supplied role or owner.** The local user is provisioned from the
   verified Clerk identity; admin bootstrap uses an `ADMIN_EMAILS` allowlist.
 - **HMAC-SHA256 both directions** with separate secrets, a 300-second timestamp
@@ -227,11 +232,13 @@ npm run workflows:check
 npm run build
 ```
 
-- `tests/dates.test.ts` — date-only parsing, overlaps, 60-day limit.
+- `tests/dates.test.ts` — date-only parsing, overlaps, 60-day limit, app timezone.
 - `tests/hmac.test.ts` — canonical string, valid/invalid signatures, replay,
   timing-safe comparison.
-- `convex/tests/rbac.test.ts` — cross-user denial, owner-only approval, overlap
-  conflict, admin-only actions, soft delete.
+- `convex/tests/rbac.test.ts` — cross-user denial, owner-only approval and return,
+  overlap conflict, admin-only actions, soft delete.
+- `convex/tests/removal.test.ts` — owner block with approved loans, admin
+  force-cancel, deleted-tool reminders.
 - `convex/tests/automation.test.ts` — one reminder per loan/date, no duplicates
   after `sent`.
 - `e2e/public.spec.ts` — public smoke test (Playwright).
