@@ -5,13 +5,19 @@ const isProtectedRoute = createRouteMatcher(["/dashboard(.*)"]);
 const isConfigured = Boolean(
   process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
 );
+const authorizedParties = process.env.NEXT_PUBLIC_APP_URL
+  ? [process.env.NEXT_PUBLIC_APP_URL]
+  : undefined;
 
 const proxy = isConfigured
-  ? clerkMiddleware(async (auth, request) => {
-      if (isProtectedRoute(request)) {
-        await auth.protect();
-      }
-    })
+  ? clerkMiddleware(
+      async (auth, request) => {
+        if (isProtectedRoute(request)) {
+          await auth.protect();
+        }
+      },
+      { authorizedParties },
+    )
   : function fallbackProxy() {
       return NextResponse.next();
     };
