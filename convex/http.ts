@@ -160,8 +160,8 @@ http.route({
       return json({ error: "invalid_payload" }, 400);
     }
 
-    const event = await ctx.runMutation(internal.automation.recordNotificationResult, parsed.data);
-    return json({ ok: true, event });
+    const result = await ctx.runMutation(internal.automation.recordNotificationResult, parsed.data);
+    return json({ ok: true, ...result });
   }),
 });
 

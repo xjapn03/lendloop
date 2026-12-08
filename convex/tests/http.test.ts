@@ -11,7 +11,11 @@ function dateOnly(offsetDays: number): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-async function signedHeaders(method: string, path: string, body = ""): Promise<Record<string, string>> {
+async function signedHeaders(
+  method: string,
+  path: string,
+  body = "",
+): Promise<Record<string, string>> {
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = await signRequest({ secret: SECRET, timestamp, method, path, body });
   return {
@@ -118,7 +122,7 @@ describe("signed automation HTTP endpoints", () => {
     expect([404, 405]).toContain(getResponse.status);
   });
 
-  it("claims a notification once and skips the second claim", async () => {
+  it("leases a notification, tolerates the same delivery, and reclaims after expiry", async () => {
     const t = convexTest(schema, modules);
     const { loanId } = await seedOverdueLoan(t);
     const eventKey = `request.created:${loanId}`;
@@ -130,16 +134,100 @@ describe("signed automation HTTP endpoints", () => {
     });
 
     const path = "/automation/notification-claim";
-    const body = JSON.stringify({ eventKey });
-    const headers = await signedHeaders("POST", path, body);
+    const claim = async (deliveryId: string) => {
+      const body = JSON.stringify({ eventKey, deliveryId });
+      const response = await t.fetch(path, {
+        method: "POST",
+        headers: await signedHeaders("POST", path, body),
+        body,
+      });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
 
-    const first = await t.fetch(path, { method: "POST", headers, body });
-    expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ ok: true, proceed: true });
+    await expect(claim("delivery-a")).resolves.toMatchObject({
+      ok: true,
+      proceed: true,
+      status: "claimed",
+    });
 
-    const second = await t.fetch(path, { method: "POST", headers, body });
-    expect(second.status).toBe(200);
-    expect(await second.json()).toMatchObject({ ok: true, proceed: false, status: "processing" });
+    // The same worker retrying the claim node must not be mistaken for a rival.
+    await expect(claim("delivery-a")).resolves.toMatchObject({
+      ok: true,
+      proceed: true,
+      status: "claimed",
+    });
+
+    await expect(claim("delivery-b")).resolves.toMatchObject({
+      ok: true,
+      proceed: false,
+      status: "processing",
+    });
+
+    await t.run(async (ctx) => {
+      const event = await ctx.db
+        .query("automationEvents")
+        .withIndex("by_key", (q) => q.eq("idempotencyKey", eventKey))
+        .unique();
+      await ctx.db.patch(event!._id, { leaseUntil: Date.now() - 1 });
+    });
+
+    await expect(claim("delivery-b")).resolves.toMatchObject({
+      ok: true,
+      proceed: true,
+      status: "claimed",
+    });
+  });
+
+  it("ignores a result from a stale lease", async () => {
+    const t = convexTest(schema, modules);
+    const { loanId } = await seedOverdueLoan(t);
+    const eventKey = `request.approved:${loanId}`;
+    await t.mutation(internal.automation.beginNotification, {
+      idempotencyKey: eventKey,
+      kind: "request.approved",
+      requestId: loanId,
+      attempt: 1,
+    });
+    await t.mutation(internal.automation.claimNotification, {
+      eventKey,
+      deliveryId: "delivery-current",
+    });
+
+    const path = "/automation/notification-result";
+    const staleBody = JSON.stringify({
+      eventKey,
+      status: "sent",
+      leaseToken: "delivery-stale",
+    });
+    const stale = await t.fetch(path, {
+      method: "POST",
+      headers: await signedHeaders("POST", path, staleBody),
+      body: staleBody,
+    });
+    expect(stale.status).toBe(200);
+    await expect(stale.json()).resolves.toMatchObject({ ok: true, ignored: true });
+
+    const currentBody = JSON.stringify({
+      eventKey,
+      status: "sent",
+      leaseToken: "delivery-current",
+    });
+    const current = await t.fetch(path, {
+      method: "POST",
+      headers: await signedHeaders("POST", path, currentBody),
+      body: currentBody,
+    });
+    expect(current.status).toBe(200);
+
+    const event = await t.run((ctx) =>
+      ctx.db
+        .query("automationEvents")
+        .withIndex("by_key", (q) => q.eq("idempotencyKey", eventKey))
+        .unique(),
+    );
+    expect(event?.status).toBe("sent");
+    expect(event?.leaseToken).toBeUndefined();
   });
 
   it("records sent and failed notification results", async () => {
