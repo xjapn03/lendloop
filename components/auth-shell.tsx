@@ -2,7 +2,13 @@ import Link from "next/link";
 import { BellRing, CalendarCheck, Repeat2, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 
-export function AuthShell({ children, mode }: { children: ReactNode; mode: "sign-in" | "sign-up" }) {
+export function AuthShell({
+  children,
+  mode,
+}: {
+  children: ReactNode;
+  mode: "sign-in" | "sign-up";
+}) {
   return (
     <main className="min-h-screen bg-[#faf9f7]">
       <div className="container-page grid min-h-screen gap-10 py-8 lg:grid-cols-[1fr_minmax(0,420px)] lg:items-center lg:py-12">
@@ -57,7 +63,20 @@ export function AuthShell({ children, mode }: { children: ReactNode; mode: "sign
           </p>
         </section>
         <section className="order-1 flex justify-center lg:order-2 lg:justify-end">
-          <div className="w-full max-w-[420px]">{children}</div>
+          <div className="w-full max-w-[420px]">
+            {children}
+            <p className="mt-4 text-center text-xs leading-5 text-stone-500">
+              By continuing, you agree to our{" "}
+              <Link href="/terms" className="font-medium text-teal-700 hover:text-teal-800">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="font-medium text-teal-700 hover:text-teal-800">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          </div>
         </section>
       </div>
     </main>

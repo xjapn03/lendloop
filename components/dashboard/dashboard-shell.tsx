@@ -128,9 +128,17 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
       <main className="container-page py-8 md:py-10">{children}</main>
 
-      <footer className="container-page flex items-center gap-2 py-8 text-xs text-stone-400">
-        <Home className="h-3.5 w-3.5" />
-        LendLoop · authorization enforced in Convex
+      <footer className="container-page flex flex-wrap items-center gap-x-2 gap-y-1 py-8 text-xs text-stone-400">
+        <Home className="h-3.5 w-3.5" aria-hidden />
+        <span>LendLoop · authorization enforced in Convex</span>
+        <span aria-hidden>·</span>
+        <Link href="/privacy" className="hover:text-stone-600">
+          Privacy
+        </Link>
+        <span aria-hidden>·</span>
+        <Link href="/terms" className="hover:text-stone-600">
+          Terms
+        </Link>
       </footer>
     </div>
   );
