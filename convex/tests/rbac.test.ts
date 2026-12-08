@@ -70,7 +70,10 @@ describe("RBAC and loan rules", () => {
       }),
     ).rejects.toThrow(/already booked/);
 
-    await bob.mutation(api.requests.markReturned, { requestId });
+    await expect(
+      bob.mutation(api.requests.markReturned, { requestId }),
+    ).rejects.toThrow(/owner or an admin/);
+    await alice.mutation(api.requests.markReturned, { requestId });
     const mine = await bob.query(api.requests.listMine, {});
     expect(mine[0]?.status).toBe("returned");
   });

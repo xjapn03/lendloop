@@ -7,7 +7,8 @@ export type RequestEventType =
   | "request.approved"
   | "request.declined"
   | "request.cancelled"
-  | "request.returned";
+  | "request.returned"
+  | "request.tool_removed";
 
 export async function scheduleRequestNotification(
   ctx: MutationCtx,
