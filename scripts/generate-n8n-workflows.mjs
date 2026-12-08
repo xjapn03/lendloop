@@ -21,6 +21,13 @@ const smtpCredential = {
   },
 };
 
+const discordCredential = {
+  discordWebhookApi: {
+    id: "REPLACE_WITH_N8N_DISCORD_WEBHOOK_CREDENTIAL_ID",
+    name: "LendLoop Discord alerts",
+  },
+};
+
 const verifyInboundCode = `
 const crypto = require('crypto');
 const headers = $json.headers ?? {};
@@ -720,6 +727,22 @@ const errorWorkflow = {
       retryOnFail: true,
       maxTries: 3,
       waitBetweenTries: 2000,
+      onError: "continueRegularOutput",
+    },
+    {
+      parameters: {
+        authentication: "webhook",
+        operation: "sendLegacy",
+        content: "={{ $json.subject }}\n{{ $json.text }}",
+        options: {},
+      },
+      id: "lendloop-error-discord",
+      name: "Discord alert",
+      type: "n8n-nodes-base.discord",
+      typeVersion: 2,
+      position: [40, 180],
+      credentials: discordCredential,
+      onError: "continueRegularOutput",
     },
   ],
   connections: {
@@ -727,7 +750,12 @@ const errorWorkflow = {
       main: [[{ node: "Format error", type: "main", index: 0 }]],
     },
     "Format error": {
-      main: [[{ node: "Email the alert", type: "main", index: 0 }]],
+      main: [
+        [
+          { node: "Email the alert", type: "main", index: 0 },
+          { node: "Discord alert", type: "main", index: 0 },
+        ],
+      ],
     },
   },
   settings: { executionOrder: "v1", saveManualExecutions: true },
