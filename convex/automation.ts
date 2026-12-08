@@ -193,6 +193,11 @@ export const claimNotification = internalMutation({
         leaseUntil: undefined,
         updatedAt: now,
       });
+      await ctx.scheduler.runAfter(0, internal.alerts.notifyOperator, {
+        title: "LendLoop notification exhausted",
+        message: `${event.kind} reached ${event.attempts} delivery attempts; manual review is required.`,
+        eventKey: event.idempotencyKey,
+      });
       return { proceed: false, status: "failed" as const };
     }
 
@@ -254,6 +259,11 @@ export const notifyRequestEvent = internalAction({
         status: "skipped",
         attempts: attempt,
         lastError: "N8N_WEBHOOK_URL or CONVEX_TO_N8N_SECRET is not configured.",
+      });
+      await ctx.scheduler.runAfter(0, internal.alerts.notifyOperator, {
+        title: "LendLoop automation is not configured",
+        message: "N8N_WEBHOOK_URL or CONVEX_TO_N8N_SECRET is missing; a notification was skipped.",
+        eventKey: idempotencyKey,
       });
       return;
     }
@@ -345,6 +355,16 @@ export const notifyRequestEvent = internalAction({
         await ctx.scheduler.runAfter(attempt * 30_000, internal.automation.notifyRequestEvent, {
           ...args,
           attempt: attempt + 1,
+        });
+      } else {
+        await ctx.scheduler.runAfter(0, internal.alerts.notifyOperator, {
+          title: "LendLoop notification failed",
+          message:
+            `${args.eventType} for request ${args.requestId} failed after ${attempt} attempts: ${message}`.slice(
+              0,
+              1_500,
+            ),
+          eventKey: idempotencyKey,
         });
       }
     }
@@ -524,6 +544,12 @@ export const reapStaleNotifications = internalMutation({
         updatedAt: now,
       });
       reaped += 1;
+
+      await ctx.scheduler.runAfter(0, internal.alerts.notifyOperator, {
+        title: "LendLoop notification lease expired",
+        message: `${event.kind} was stuck in processing; the lease expired and the event was marked failed.`,
+        eventKey: event.idempotencyKey,
+      });
 
       if (event.requestId && event.attempts < MAX_NOTIFICATION_ATTEMPTS) {
         await ctx.scheduler.runAfter(0, internal.automation.notifyRequestEvent, {
