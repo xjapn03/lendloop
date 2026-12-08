@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 
 const DEMO_TOOLS = [
@@ -91,5 +92,64 @@ export const seed = internalMutation({
     }
 
     return { seeded: true, tools: DEMO_TOOLS.length };
+  },
+});
+
+/**
+ * One-off demo helper: transfer the seeded demo listings (and their requests)
+ * to a real admin user after signing in with the production Clerk instance.
+ *
+ * Run with:
+ *   npx convex run seed:assignDemoToolsToEmail '{"email":"you@example.com"}'
+ *
+ * The target must already be an admin. The operation is idempotent: after the
+ * demo owner has no tools left, subsequent runs change nothing.
+ */
+export const assignDemoToolsToEmail = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const email = args.email.trim().toLowerCase();
+    if (!email) throw new Error("An email address is required.");
+
+    const demo = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", "seed|demo"))
+      .unique();
+    if (!demo) {
+      return { assigned: false, reason: "demo owner not found" };
+    }
+
+    const target = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .first();
+    if (!target) {
+      return { assigned: false, reason: "target user not found; sign in first" };
+    }
+    if (target.role !== "admin") {
+      throw new Error("The target user must be an admin.");
+    }
+    if (target._id === demo._id) {
+      return { assigned: false, reason: "target is already the demo owner" };
+    }
+
+    const now = Date.now();
+    const tools = await ctx.db
+      .query("tools")
+      .withIndex("by_owner", (q) => q.eq("ownerId", demo._id))
+      .collect();
+    for (const tool of tools) {
+      await ctx.db.patch(tool._id, { ownerId: target._id, updatedAt: now });
+    }
+
+    const requests = await ctx.db
+      .query("loanRequests")
+      .withIndex("by_owner", (q) => q.eq("ownerId", demo._id))
+      .collect();
+    for (const request of requests) {
+      await ctx.db.patch(request._id, { ownerId: target._id, updatedAt: now });
+    }
+
+    return { assigned: true, tools: tools.length, requests: requests.length };
   },
 });
