@@ -17,7 +17,8 @@
     "convex:deploy": "convex deploy",
     "check": "npm run lint && npm run typecheck && npm run test",
     "workflows:generate": "node scripts/generate-n8n-workflows.mjs",
-    "workflows:check": "node scripts/check-workflow-secrets.mjs"
+    "workflows:check": "node scripts/check-workflow-secrets.mjs",
+    "workflows:link-error": "node scripts/setup-n8n-error-workflow.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.12.2",

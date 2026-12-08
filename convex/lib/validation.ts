@@ -45,6 +45,10 @@ export const notificationResultSchema = z.object({
   error: z.string().max(500).optional(),
 });
 
+export const claimNotificationSchema = z.object({
+  eventKey: z.string().min(1).max(300),
+});
+
 export const overdueQuerySchema = z.object({
   date: z.string().refine(isValidDateOnly, "Use a valid date."),
 });
