@@ -165,6 +165,7 @@ jobs:
 
       - name: Log out host from GHCR
         if: always()
+        continue-on-error: true
         run: |
           ssh -o ConnectTimeout=10 -o BatchMode=yes \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
@@ -172,6 +173,7 @@ jobs:
 
       - name: Close runner SSH port
         if: always()
+        continue-on-error: true
         env:
           INSTANCE: ${{ vars.LIGHTSAIL_INSTANCE }}
         run: |
