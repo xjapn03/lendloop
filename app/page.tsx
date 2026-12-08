@@ -275,7 +275,15 @@ export default async function HomePage() {
 
       <footer className="container-page flex flex-col gap-2 py-10 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
         <p>LendLoop — a take-home build for Fluence International.</p>
-        <p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Link href="/privacy" className="font-medium hover:text-stone-900">
+            Privacy
+          </Link>
+          <span aria-hidden>·</span>
+          <Link href="/terms" className="font-medium hover:text-stone-900">
+            Terms
+          </Link>
+          <span aria-hidden>·</span>
           <a
             href="https://github.com/xjapn03/lendloop"
             target="_blank"
@@ -284,7 +292,8 @@ export default async function HomePage() {
           >
             Source on GitHub
           </a>
-          {" · "}Next.js · Clerk · Convex · n8n · AWS
+          <span aria-hidden>·</span>
+          <span>Next.js · Clerk · Convex · n8n · AWS</span>
         </p>
       </footer>
     </div>
