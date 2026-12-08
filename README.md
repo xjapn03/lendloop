@@ -10,11 +10,12 @@ TypeScript**.
 
 ![LendLoop public board](docs/screenshots/public-board.png)
 
-> **Deployment status:** the Lightsail demo is running in `us-east-2` at
+> **Deployment status:** the Lightsail demo is live in `us-east-2` at
 > <https://lendloop.13.184.65.44.sslip.io> (`/api/health` returns ok) with n8n at
-> <https://n8n.13.184.65.44.sslip.io/healthz>. Clerk and Convex production keys are
-> the remaining step to enable sign-in and live data; until then the board is empty
-> and auth areas show the setup notice. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+> <https://n8n.13.184.65.44.sslip.io/healthz>. Convex production and a Clerk
+> development instance are configured; the public board is seeded and the
+> authenticated dashboard is verified with Playwright. Sign up with the email in
+> `ADMIN_EMAILS` to get the Admin tab. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ---
 

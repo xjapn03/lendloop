@@ -23,7 +23,8 @@ the requested stack: Next.js App Router, Clerk, Convex, n8n, and TypeScript.
 - The stack is live on a single AWS Lightsail host in `us-east-2` with Terraform,
   Docker Compose, and Caddy: <https://lendloop.13.184.65.44.sslip.io> (`/api/health`)
   and <https://n8n.13.184.65.44.sslip.io/healthz> (~$14–15/month, $20 budget alert).
-  Clerk/Convex production keys are the remaining step for authenticated data.
+  Convex production, a Clerk development instance, seeded demo data, and the
+  authenticated dashboard are verified.
 
 A security/privacy consideration I implemented: object-level authorization is
 enforced inside Convex, not just in the UI; the public query exposes only tool
