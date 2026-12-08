@@ -96,6 +96,7 @@ jobs:
           LENDLOOP_OUTBOUND_SECRET: ${{ secrets.LENDLOOP_OUTBOUND_SECRET }}
           LENDLOOP_FROM_EMAIL: ${{ vars.LENDLOOP_FROM_EMAIL }}
           LENDLOOP_ALERT_EMAIL: ${{ vars.LENDLOOP_ALERT_EMAIL }}
+          LENDLOOP_TIMEZONE: ${{ vars.LENDLOOP_TIMEZONE }}
         run: |
           umask 077
           cat > .deploy.env <<EOF
@@ -120,6 +121,7 @@ jobs:
           LENDLOOP_APP_URL=${NEXT_PUBLIC_APP_URL}
           LENDLOOP_FROM_EMAIL=${LENDLOOP_FROM_EMAIL}
           LENDLOOP_ALERT_EMAIL=${LENDLOOP_ALERT_EMAIL}
+          LENDLOOP_TIMEZONE=${LENDLOOP_TIMEZONE:-America/Bogota}
           EOF
 
       - name: Set up SSH

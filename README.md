@@ -15,8 +15,9 @@ TypeScript**.
 > <https://n8n.juanperaza.dev/healthz>. Convex production and a Clerk **production**
 > instance are configured (issuer `https://clerk.lendloop.juanperaza.dev`); the
 > public board is seeded, the authenticated dashboard is verified with Playwright,
-> and the n8n request/overdue workflows are active (SMTP uses an Ethereal test
-> mailbox, so email is captured, not delivered). Deploys are built and shipped by
+> and the n8n request/overdue workflows are active (SMTP uses Amazon SES in
+> `us-east-2` with a verified `juanperaza.dev` identity and a custom MAIL FROM; the
+> demo alert address receives real mail while the account is in the SES sandbox). Deploys are built and shipped by
 > the `Deploy` GitHub Actions workflow (GHCR → Lightsail). Sign up with the email in
 > `ADMIN_EMAILS` to get the Admin tab. See
 > [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
@@ -276,7 +277,7 @@ Postgres for n8n. Convex Cloud and Clerk remain managed.
 | Static IP (attached) | $0 |
 | Snapshot ~20 GB | $1 |
 | Route 53 zone + domain (optional) | ~$1.50 |
-| Convex/Clerk/n8n/SMTP free tiers | $0 |
+| Convex/Clerk/n8n free tiers; SES | ~$0 at demo volume |
 | **Total** | **~$14–15** |
 
 AWS Builder credits can cover eligible usage while they last; confirm eligibility
@@ -354,6 +355,8 @@ e2e/                    Playwright tests
 - [ADR 0003 — signed, idempotent n8n integration](docs/adr/0003-signed-idempotent-automation.md)
 - [ADR 0004 — AWS Lightsail single host](docs/adr/0004-aws-lightsail-single-host.md)
 - [ADR 0005 — data minimization](docs/adr/0005-data-minimization.md)
+
+Operational email setup: [`docs/SES-SETUP.md`](docs/SES-SETUP.md).
 
 ---
 

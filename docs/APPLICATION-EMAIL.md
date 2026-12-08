@@ -25,8 +25,9 @@ the requested stack: Next.js App Router, Clerk, Convex, n8n, and TypeScript.
   <https://lendloop.juanperaza.dev> (`/api/health`) and
   <https://n8n.juanperaza.dev/healthz> (~$14–15/month, $20 budget alert).
   Convex production, a Clerk **production** instance, seeded demo data, the
-  authenticated dashboard, and the active n8n workflows are verified (SMTP uses an
-  Ethereal test mailbox, so email is captured rather than delivered).
+  authenticated dashboard, and the active n8n workflows are verified (SMTP uses Amazon SES in
+  `us-east-2` with a verified domain; the demo alert address receives real mail
+  while the account is in the SES sandbox).
 
 A security/privacy consideration I implemented: object-level authorization is
 enforced inside Convex, not just in the UI; the public query exposes only tool
