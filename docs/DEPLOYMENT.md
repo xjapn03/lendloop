@@ -102,11 +102,13 @@ Environment **secrets** (environment `production`):
 | `N8N_ENCRYPTION_KEY` | n8n credential encryption (secret) |
 | `LENDLOOP_INBOUND_SECRET` | Convex → n8n HMAC (secret) |
 | `LENDLOOP_OUTBOUND_SECRET` | n8n → Convex HMAC (secret) |
+| `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC role that opens/closes the runner SSH port |
 
 Environment **variables** (not secrets): `APP_DOMAIN`, `N8N_DOMAIN`, `ACME_EMAIL`,
 `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CONVEX_URL`,
 `NEXT_PUBLIC_CONVEX_SITE_URL`, `NEXT_PUBLIC_APP_URL`, `LENDLOOP_FROM_EMAIL`,
-`LENDLOOP_ALERT_EMAIL`. The `NEXT_PUBLIC_*` values are intentionally public and
+`LENDLOOP_ALERT_EMAIL`, `AWS_REGION` (`us-east-2`), `LIGHTSAIL_INSTANCE`
+(`lendloop-app`). The `NEXT_PUBLIC_*` values are intentionally public and
 are baked into the image at build time.
 
 The deploy workflow builds the image, pushes to GHCR, writes `/opt/lendloop/.env`
@@ -116,6 +118,13 @@ environment variables reach the build. The deploy job authenticates the host to
 GHCR with the short-lived workflow `GITHUB_TOKEN` (passed over stdin, never in
 logs) and logs out after the pull, so no long-lived registry PAT is stored on the
 host.
+
+The Lightsail firewall keeps SSH closed to the internet. The deploy job assumes an
+AWS IAM role via GitHub OIDC (`AWS_DEPLOY_ROLE_ARN`) whose only permissions are
+`lightsail:OpenInstancePublicPorts`, `lightsail:CloseInstancePublicPorts`, and
+`lightsail:GetInstancePortStates`. It opens port 22 only for the runner's public
+IP, deploys, and closes that CIDR in an `if: always()` cleanup step. No long-lived
+AWS access keys are stored in GitHub.
 
 ## 4. n8n production
 
