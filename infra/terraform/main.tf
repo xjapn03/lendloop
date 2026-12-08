@@ -18,7 +18,7 @@ resource "aws_lightsail_instance" "app" {
   blueprint_id      = var.blueprint_id
   bundle_id         = var.instance_bundle_id
   key_pair_name     = local.key_pair_name
-  user_data         = file("${path.module}/cloud-init.yaml")
+  user_data         = file("${path.module}/user-data.sh")
 
   tags = {
     Project     = var.project_name
