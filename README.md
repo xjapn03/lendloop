@@ -10,10 +10,11 @@ TypeScript**.
 
 ![LendLoop public board](docs/screenshots/public-board.png)
 
-> **Deployment status:** the repository includes Terraform, Docker Compose, and a
-> GitHub Actions deploy workflow for a single AWS Lightsail host. A live URL is
-> added after `terraform apply` and DNS/TLS are configured. See
-> [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+> **Deployment status:** the Lightsail demo is running in `us-east-2` at
+> <https://lendloop.13.184.65.44.sslip.io> (`/api/health` returns ok) with n8n at
+> <https://n8n.13.184.65.44.sslip.io/healthz>. Clerk and Convex production keys are
+> the remaining step to enable sign-in and live data; until then the board is empty
+> and auth areas show the setup notice. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ---
 
