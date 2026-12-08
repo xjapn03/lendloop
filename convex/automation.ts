@@ -10,13 +10,7 @@ import {
 import { daysBetween, isValidDateOnly } from "./lib/dates";
 import { fail } from "./lib/errors";
 import { signRequest } from "./lib/hmac";
-
-const automationStatus = v.union(
-  v.literal("pending"),
-  v.literal("sent"),
-  v.literal("failed"),
-  v.literal("skipped"),
-);
+import { automationStatusValidator } from "./lib/validators";
 
 async function upsertAutomationEvent(
   ctx: MutationCtx,
@@ -105,7 +99,7 @@ export const recordEvent = internalMutation({
   args: {
     idempotencyKey: v.string(),
     kind: v.string(),
-    status: automationStatus,
+    status: automationStatusValidator,
     attempts: v.number(),
     requestId: v.optional(v.id("loanRequests")),
     loanId: v.optional(v.id("loanRequests")),

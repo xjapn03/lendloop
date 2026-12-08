@@ -1,37 +1,12 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-
-const category = v.union(
-  v.literal("power-tools"),
-  v.literal("garden"),
-  v.literal("kitchen"),
-  v.literal("camping"),
-  v.literal("automotive"),
-  v.literal("electronics"),
-  v.literal("other"),
-);
-
-const condition = v.union(
-  v.literal("new"),
-  v.literal("good"),
-  v.literal("fair"),
-  v.literal("worn"),
-);
-
-const requestStatus = v.union(
-  v.literal("pending"),
-  v.literal("approved"),
-  v.literal("declined"),
-  v.literal("cancelled"),
-  v.literal("returned"),
-);
-
-const automationStatus = v.union(
-  v.literal("pending"),
-  v.literal("sent"),
-  v.literal("failed"),
-  v.literal("skipped"),
-);
+import {
+  automationStatusValidator,
+  reminderStatusValidator,
+  requestStatusValidator,
+  toolCategoryValidator,
+  toolConditionValidator,
+} from "./lib/validators";
 
 export default defineSchema({
   users: defineTable({
@@ -50,8 +25,8 @@ export default defineSchema({
   tools: defineTable({
     ownerId: v.id("users"),
     name: v.string(),
-    category,
-    condition,
+    category: toolCategoryValidator,
+    condition: toolConditionValidator,
     description: v.string(),
     isDeleted: v.boolean(),
     deletedAt: v.optional(v.number()),
@@ -68,7 +43,7 @@ export default defineSchema({
     borrowerId: v.id("users"),
     startDate: v.string(),
     endDate: v.string(),
-    status: requestStatus,
+    status: requestStatusValidator,
     message: v.optional(v.string()),
     decidedAt: v.optional(v.number()),
     returnedAt: v.optional(v.number()),
@@ -87,7 +62,7 @@ export default defineSchema({
     borrowerId: v.id("users"),
     reminderKey: v.string(),
     reminderDate: v.string(),
-    status: v.union(v.literal("pending"), v.literal("sent"), v.literal("failed")),
+    status: reminderStatusValidator,
     sentAt: v.optional(v.number()),
     providerMessageId: v.optional(v.string()),
     error: v.optional(v.string()),
@@ -102,7 +77,7 @@ export default defineSchema({
     kind: v.string(),
     requestId: v.optional(v.id("loanRequests")),
     loanId: v.optional(v.id("loanRequests")),
-    status: automationStatus,
+    status: automationStatusValidator,
     attempts: v.number(),
     lastError: v.optional(v.string()),
     createdAt: v.number(),

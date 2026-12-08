@@ -74,7 +74,7 @@ TypeScript**.
 | Data + backend | Convex (schema, queries, mutations, actions, HTTP actions) |
 | Automation | n8n 2.x self-hosted, Postgres 17, Mailpit for local email |
 | AWS | Lightsail 2 GB, static IP, Caddy TLS, Terraform, GHCR, GitHub Actions |
-| Observability | Sentry-ready, structured logs, n8n error workflow, `/api/health` |
+| Observability | Structured logs, `/api/health`, n8n error workflow, admin automation log |
 | Tests | Vitest, `convex-test`, Playwright, HMAC contract script |
 
 ---
@@ -276,6 +276,34 @@ production checklist.
 > The local `aws-emulator` checkout is available, but it was not
 > used. Lightsail is not emulated by LocalStack/Floci; the real AWS credits are the
 > practical path.
+
+### How this maps to the services in the brief
+
+The take-home runs on one Lightsail host for cost and reproducibility, but the
+same design moves to the managed AWS services the brief highlights:
+
+- **Lambda + API Gateway** — the `/api/health` route and the signed automation
+  HTTP endpoints can run as Lambda functions behind API Gateway. Convex actions
+  already call signed URLs, so only the host changes. Use a Lambda authorizer or
+  the API Gateway HMAC check for the same contract.
+- **ECS Fargate + ALB** — the Next.js standalone container and n8n (queue mode)
+  fit on Fargate services behind an ALB. This removes the single-host failure
+  domain and lets CI roll tasks without SSH. Caddy is replaced by the ALB + ACM.
+- **Cognito** — a drop-in alternative to Clerk for user pools and hosted UI.
+  API Gateway JWT authorizers validate Cognito tokens; Convex accepts a custom
+  JWT issuer, so the local `users` provisioning and RBAC stay the same.
+- **RDS for PostgreSQL** — replace the n8n container database with RDS
+  (Multi-AZ, automated backups, point-in-time recovery). Convex remains the
+  application datastore.
+- **SES** — transactional email for request and overdue notifications, with DKIM,
+  a custom MAIL FROM, and a suppression list. The n8n SMTP credential points at
+  the SES SMTP endpoint.
+- **SQS + DLQ / EventBridge Scheduler** — an outbox and dead-letter queue for
+  notifications, and EventBridge Scheduler instead of the n8n cron trigger.
+- **Secrets Manager + SSM** — HMAC secrets, SMTP credentials, and the Convex
+  deploy key instead of host environment files.
+- **CloudWatch** — logs, metrics, alarms, and a dashboard for the automation
+  failure rate; `/api/health` becomes an ALB or Route 53 health check.
 
 ---
 
