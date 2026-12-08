@@ -6,6 +6,7 @@ import {
   requestStatusValidator,
   toolCategoryValidator,
   toolConditionValidator,
+  userRoleValidator,
 } from "./lib/validators";
 
 export default defineSchema({
@@ -14,7 +15,7 @@ export default defineSchema({
     subject: v.optional(v.string()),
     name: v.string(),
     email: v.string(),
-    role: v.union(v.literal("user"), v.literal("admin")),
+    role: userRoleValidator,
     trustedLender: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
