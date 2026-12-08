@@ -83,6 +83,7 @@ npx convex env set APP_TIMEZONE America/Bogota
 npx convex env set N8N_WEBHOOK_URL https://n8n.example.com/webhook/lendloop/request-event
 npx convex env set CONVEX_TO_N8N_SECRET "$(openssl rand -hex 32)"
 npx convex env set N8N_TO_CONVEX_SECRET "$(openssl rand -hex 32)"
+npx convex env set DISCORD_ALERT_WEBHOOK_URL "https://discord.com/api/webhooks/..."  # optional but recommended
 ```
 
 The issuer is the Clerk production Frontend API URL (`https://clerk.<domain>`),
@@ -104,6 +105,7 @@ Environment **secrets** (environment `production`):
 | `N8N_ENCRYPTION_KEY` | n8n credential encryption (secret) |
 | `LENDLOOP_INBOUND_SECRET` | Convex → n8n HMAC (secret) |
 | `LENDLOOP_OUTBOUND_SECRET` | n8n → Convex HMAC (secret) |
+| `DISCORD_ALERT_WEBHOOK_URL` | Discord webhook for operator alerts (secret, Convex env) |
 | `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC role that opens/closes the runner SSH port |
 
 Environment **variables** (not secrets): `APP_DOMAIN`, `N8N_DOMAIN`, `ACME_EMAIL`,
@@ -137,10 +139,13 @@ After the first deploy:
    the date sent to Convex match the neighborhood.
 2. Create or update the `LendLoop SMTP` credential with the SES SMTP endpoint and
    credentials. See [`SES-SETUP.md`](SES-SETUP.md).
-3. Import the three workflow JSON files.
-4. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
-5. Activate the request and overdue workflows.
-6. Run a signed test with `scripts/sign-webhook.mjs` against the public webhook.
+3. Create the `LendLoop Discord alerts` credential (Discord → Webhook URL) and
+   select it in the error workflow’s **Discord alert** node. The error workflow
+   posts to both email and Discord; one channel failing does not stop the other.
+4. Import the three workflow JSON files.
+5. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
+6. Activate the request and overdue workflows.
+7. Run a signed test with `scripts/sign-webhook.mjs` against the public webhook.
 
 `N8N_ENCRYPTION_KEY` must stay stable. Back it up with the Postgres volume; without
 it, stored credentials are unreadable.

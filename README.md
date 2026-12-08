@@ -87,7 +87,7 @@ TypeScript**.
 | Data + backend | Convex (schema, queries, mutations, actions, HTTP actions) |
 | Automation | n8n 2.x self-hosted, Postgres 17, Mailpit for local email |
 | AWS | Lightsail 2 GB, static IP, Caddy TLS, Terraform, GHCR, GitHub Actions |
-| Observability | Structured logs, `/api/health`, n8n error workflow, admin automation log |
+| Observability | Structured logs, `/api/health`, n8n error workflow (email + Discord), admin automation health |
 | Tests | Vitest, `convex-test`, Playwright, HMAC contract script |
 
 ---
@@ -175,6 +175,11 @@ worker cannot overwrite a newer attempt. Notifications are therefore
 **at-least-once**: a crash after the provider accepted the email but before the
 result was recorded can produce a rare duplicate, which is visible in the admin
 panel instead of silently losing the notification.
+
+Operator alerts go to **Discord** (`DISCORD_ALERT_WEBHOOK_URL` in Convex) and to
+the error workflow’s SMTP email. The admin **Automation** panel also shows a
+health banner with failed events, stale leases, failed reminders, and the last
+error, so a dead SMTP does not hide automation failures.
 
 - `path` includes the query string (for example `/automation/overdue?date=…`).
 - Reject timestamps outside 300 seconds.

@@ -51,7 +51,31 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 2000
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ $json.subject }}\n{{ $json.text }}",
+        "options": {}
+      },
+      "id": "lendloop-error-discord",
+      "name": "Discord alert",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        40,
+        180
+      ],
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "REPLACE_WITH_N8N_DISCORD_WEBHOOK_CREDENTIAL_ID",
+          "name": "LendLoop Discord alerts"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -71,6 +95,11 @@
         [
           {
             "node": "Email the alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Discord alert",
             "type": "main",
             "index": 0
           }

@@ -1,14 +1,23 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { Shield, ShieldCheck, ShieldOff, Trash2, Users, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Shield,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+  Users,
+  Wrench,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { formatDateOnly, relativeTime } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
-import type { AdminOverview, AutomationActivity } from "@/lib/types";
+import type { AdminOverview, AutomationActivity, AutomationHealth } from "@/lib/types";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,10 +31,10 @@ export default function AdminPage() {
   const me = useQuery(api.users.current);
   const overview = useQuery(api.admin.overview, me?.role === "admin" ? {} : "skip") as
     AdminOverview | undefined;
-  const automation = useQuery(
-    api.admin.automationActivity,
-    me?.role === "admin" ? {} : "skip",
-  ) as AutomationActivity | undefined;
+  const automation = useQuery(api.admin.automationActivity, me?.role === "admin" ? {} : "skip") as
+    AutomationActivity | undefined;
+  const health = useQuery(api.admin.automationHealth, me?.role === "admin" ? {} : "skip") as
+    AutomationHealth | undefined;
   const setTrusted = useMutation(api.admin.setTrustedLender);
   const removeTool = useMutation(api.admin.removeTool);
   const [busyUser, setBusyUser] = useState<Id<"users"> | null>(null);
@@ -219,7 +228,6 @@ export default function AdminPage() {
         </Card>
       </section>
 
-
       <section className="space-y-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-stone-900">Automation</h2>
@@ -228,6 +236,39 @@ export default function AdminPage() {
             delivery is down.
           </p>
         </div>
+        {health ? (
+          health.events.failed > 0 || health.events.stale > 0 || health.reminders.failed > 0 ? (
+            <Card className="border-amber-200 bg-amber-50/70 p-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-amber-900">Automation needs attention</p>
+                  <p className="mt-0.5 text-sm text-amber-800">
+                    {health.events.failed} failed event{health.events.failed === 1 ? "" : "s"} ·{" "}
+                    {health.events.stale} stale lease{health.events.stale === 1 ? "" : "s"} ·{" "}
+                    {health.reminders.failed} failed reminder
+                    {health.reminders.failed === 1 ? "" : "s"}
+                  </p>
+                  {health.lastError ? (
+                    <p className="mt-1 truncate text-xs text-amber-700">
+                      Last error: {health.lastError}
+                    </p>
+                  ) : null}
+                  {!health.discordConfigured ? (
+                    <p className="mt-1 text-xs text-amber-700">
+                      Discord alerts are not configured; failures are only visible here.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </Card>
+          ) : (
+            <div className="flex items-center gap-2 text-sm text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" aria-hidden />
+              Automation is healthy.
+            </div>
+          )
+        ) : null}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="overflow-hidden">
             <div className="border-b border-stone-100 px-4 py-3">
@@ -280,7 +321,10 @@ export default function AdminPage() {
             ) : (
               <ul className="divide-y divide-stone-100">
                 {automation.reminders.map((reminder) => (
-                  <li key={reminder._id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <li
+                    key={reminder._id}
+                    className="flex items-start justify-between gap-3 px-4 py-3"
+                  >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-stone-900">
                         Reminder {reminder.reminderDate}

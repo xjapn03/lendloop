@@ -8,7 +8,7 @@ SMTP credential is a named placeholder created in the n8n UI.
 |---|---|---|
 | `request-notification.json` | Convex-signed webhook | Verifies HMAC, claims the event, sends one email, and writes the result back |
 | `overdue-reminders.json` | Daily schedule (08:00 UTC) | Fetches overdue loans from Convex, emails borrowers, writes results back |
-| `error-handler.json` | Error Trigger | Emails a visible alert for failed runs |
+| `error-handler.json` | Error Trigger | Emails and posts a Discord alert for failed runs |
 
 ## Local setup
 
