@@ -20,8 +20,9 @@ Estimated cost: **~$14–15/month** plus an optional domain.
   email in `ADMIN_EMAILS` to receive the Admin role.
 - n8n: the instance is live; the three workflows are imported, the request and
   overdue workflows are active, and the error workflow is linked. The owner account
-  is configured. SMTP points at an Ethereal test account, so emails are accepted
-  and captured by the test mailbox rather than delivered to the recipient.
+  is configured. SMTP uses Amazon SES in `us-east-2` with the verified `juanperaza.dev`
+  identity and `mail.juanperaza.dev` as the custom MAIL FROM. The demo alert
+  address receives real mail; borrowers need SES production access.
 - Deploys: the `Deploy` workflow builds the image, pushes it to GHCR, and deploys
   over SSH. It logs the host in to GHCR with the short-lived workflow token and
   logs out after the pull, so no long-lived registry PAT is stored on the host.
@@ -134,7 +135,8 @@ After the first deploy:
 1. Open `https://n8n.example.com`, create the owner account. Set
    `LENDLOOP_TIMEZONE=America/Bogota` (or your zone) so the 08:00 schedule and
    the date sent to Convex match the neighborhood.
-2. Create the `LendLoop SMTP` credential (Resend/Brevo/SES SMTP).
+2. Create or update the `LendLoop SMTP` credential with the SES SMTP endpoint and
+   credentials. See [`SES-SETUP.md`](SES-SETUP.md).
 3. Import the three workflow JSON files.
 4. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
 5. Activate the request and overdue workflows.

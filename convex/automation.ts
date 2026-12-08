@@ -385,7 +385,7 @@ export const recordNotificationResult = internalMutation({
       .query("automationEvents")
       .withIndex("by_key", (q) => q.eq("idempotencyKey", args.eventKey))
       .unique();
-    if (!event) fail("NOT_FOUND", "Automation event not found.");
+    if (!event) return null;
     if (event.status === "sent") return event;
     await ctx.db.patch(event._id, {
       status: args.status,

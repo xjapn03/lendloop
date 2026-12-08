@@ -14,6 +14,7 @@ const secret = process.env.LENDLOOP_SECRET;
 const webhookUrl =
   process.env.WEBHOOK_URL ?? "http://localhost:5678/webhook/lendloop/request-event";
 const appUrl = process.env.LENDLOOP_APP_URL ?? "http://localhost:3000";
+const recipientEmail = process.env.TEST_RECIPIENT ?? "demo@example.com";
 
 if (!secret) {
   console.error("Set LENDLOOP_SECRET to the same value as LENDLOOP_INBOUND_SECRET.");
@@ -36,7 +37,7 @@ const payload = {
   recipient: {
     role: "owner",
     name: "Demo Neighbor",
-    email: "demo@example.com",
+    email: recipientEmail,
   },
   actor: { name: "Test Borrower" },
 };
