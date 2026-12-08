@@ -4,6 +4,15 @@ The recommended shape is a single Lightsail instance running Caddy, the Next.js
 standalone image, n8n, and Postgres for n8n. Convex Cloud and Clerk stay managed.
 Estimated cost: **~$14–15/month** plus an optional domain.
 
+## Current demo
+
+- App: <https://lendloop.13.184.65.44.sslip.io> (`/api/health` returns ok)
+- n8n: <https://n8n.13.184.65.44.sslip.io/healthz>
+- Instance: Lightsail `small_2_0`, Ubuntu 24.04, `us-east-2`, static IP `13.184.65.44`
+- Budget: `LendLoopMonthly`, $20/month, alerts at 80% actual and 100% forecasted
+- Remaining: a Clerk production instance + Convex production deployment; until then
+  the public board is empty and the dashboard shows the setup notice
+
 ## AWS Builder credits
 
 Yes, AWS Builder credits can cover the demo while they last. Before applying:
