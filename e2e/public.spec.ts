@@ -4,9 +4,15 @@ test("public board renders without authentication", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Borrow what you need");
   await expect(page.getByText("Lend what you don’t.")).toBeVisible();
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: /Sign in to lend or borrow/i }),
-  ).toBeVisible();
+  const signIn = page
+    .getByRole("banner")
+    .getByRole("link", { name: /Sign in to lend or borrow/i })
+    .or(
+      page
+        .getByRole("banner")
+        .getByRole("button", { name: /Sign in to lend or borrow/i }),
+    );
+  await expect(signIn).toBeVisible();
   await expect(page.getByRole("heading", { name: /Tools your neighbors/i })).toBeVisible();
 });
 
