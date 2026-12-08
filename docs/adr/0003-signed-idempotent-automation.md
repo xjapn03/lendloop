@@ -42,3 +42,30 @@ product failures. Secrets must not be exported with workflow JSON.
   NTP and the tunnel/public URL requirement.
 - Rollback: rotate to a new secret version; keep accepting the previous secret for
   one deployment window, then remove it.
+
+## Update — 2026-12-08: leases and delivery fencing
+
+The original claim treated `processing` as terminal. If n8n claimed an event and
+then died before sending, every later attempt saw `processing`, responded `200`,
+and Convex marked the event `sent`: a silent loss. The same happened when the
+claim response was lost and the claim node retried.
+
+`claimNotification` now accepts a `deliveryId` (the n8n execution id), stores
+`leaseToken` and `leaseUntil` (120 seconds) on the event, and:
+
+- treats the same `deliveryId` as an idempotent retry of the current worker;
+- rejects a different delivery while the lease is live;
+- re-claims an expired lease, incrementing attempts;
+- fails the event after `MAX_NOTIFICATION_ATTEMPTS` (5).
+
+Results include the lease token; a result from a stale lease is ignored. A
+five-minute Convex cron (`reapStaleNotifications`) marks expired processing
+events `failed` with `lastError = lease_expired` and retries them while attempts
+remain. The webhook response now carries `{status: sent|processing|failed}`, and
+Convex no longer marks an event `sent` merely because the HTTP call returned
+200.
+
+Trade-off: notifications are **at-least-once**. A crash after SES accepted the
+email but before n8n recorded the result can produce a rare duplicate; the
+attempt and the `lease_expired`/failure are visible in the admin Automation panel.
+This is preferred over silent loss.
