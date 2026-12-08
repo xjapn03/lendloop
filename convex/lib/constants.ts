@@ -53,6 +53,12 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   returned: "Returned",
 };
 
-export const AUTOMATION_STATUSES = ["pending", "sent", "failed", "skipped"] as const;
+export const AUTOMATION_STATUSES = [
+  "pending",
+  "processing",
+  "sent",
+  "failed",
+  "skipped",
+] as const;
 
 export type AutomationStatus = (typeof AUTOMATION_STATUSES)[number];

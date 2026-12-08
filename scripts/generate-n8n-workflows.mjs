@@ -55,6 +55,52 @@ if (!payload?.recipient?.email || !payload?.eventId) {
 return [{ json: { valid: true, payload } }];
 `.trim();
 
+const signNotificationClaimCode = `
+const crypto = require('crypto');
+const base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
+const eventKey = $json.payload?.eventId;
+if (!base || !secret || !eventKey) return [{ json: { error: 'missing_configuration' } }];
+const body = JSON.stringify({ eventKey });
+const path = '/automation/notification-claim';
+const timestamp = String(Math.floor(Date.now() / 1000));
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, eventKey } }];
+`.trim();
+
+const signNotificationResultCode = `
+const crypto = require('crypto');
+const base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
+const eventKey = $('Verify HMAC').first().json.payload?.eventId;
+if (!base || !secret || !eventKey) return [{ json: { error: 'missing_configuration' } }];
+const body = JSON.stringify({ eventKey, status: 'sent' });
+const path = '/automation/notification-result';
+const timestamp = String(Math.floor(Date.now() / 1000));
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, eventKey } }];
+`.trim();
+
+const signNotificationFailureCode = `
+const crypto = require('crypto');
+const base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
+const eventKey = $('Verify HMAC').first().json.payload?.eventId;
+if (!base || !secret || !eventKey) return [{ json: { error: 'missing_configuration' } }];
+const errorMessage = String($json.error?.message ?? $json.error ?? 'notification_failed').slice(0, 500);
+const body = JSON.stringify({ eventKey, status: 'failed', error: errorMessage });
+const path = '/automation/notification-result';
+const timestamp = String(Math.floor(Date.now() / 1000));
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, eventKey } }];
+`.trim();
+
 const requestWorkflow = {
   name: "LendLoop — request notification",
   active: false,
@@ -120,18 +166,74 @@ const requestWorkflow = {
       position: [80, 160],
     },
     {
+      parameters: { jsCode: signNotificationClaimCode },
+      id: "lendloop-request-sign-claim",
+      name: "Sign claim",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [0, -40],
+    },
+    {
+      parameters: {
+        method: "POST",
+        url: "={{ $json.url }}",
+        sendHeaders: true,
+        headerParameters: {
+          parameters: [
+            { name: "Content-Type", value: "application/json" },
+            { name: "X-LendLoop-Timestamp", value: "={{ $json.timestamp }}" },
+            { name: "X-LendLoop-Signature", value: "=sha256={{ $json.signature }}" },
+          ],
+        },
+        sendBody: true,
+        contentType: "raw",
+        rawContentType: "application/json",
+        body: "={{ $json.body }}",
+        options: { timeout: 15000 },
+      },
+      id: "lendloop-request-claim",
+      name: "Claim notification",
+      type: "n8n-nodes-base.httpRequest",
+      typeVersion: 4.2,
+      position: [200, -40],
+      retryOnFail: true,
+      maxTries: 2,
+      waitBetweenTries: 1000,
+    },
+    {
+      parameters: {
+        conditions: {
+          options: { caseSensitive: true, leftValue: "", typeValidation: "strict" },
+          conditions: [
+            {
+              id: "proceed",
+              leftValue: "={{ $json.proceed }}",
+              rightValue: true,
+              operator: { type: "boolean", operation: "true" },
+            },
+          ],
+          combinator: "and",
+        },
+        options: {},
+      },
+      id: "lendloop-request-proceed",
+      name: "Proceed?",
+      type: "n8n-nodes-base.if",
+      typeVersion: 2.2,
+      position: [400, -40],
+    },
+    {
       parameters: {
         fromEmail: "={{ $env.LENDLOOP_FROM_EMAIL }}",
-        toEmail: "={{ $json.payload.recipient.email }}",
-        subject:
-          '={{ $json.payload.eventType === "request.created" ? "New LendLoop request: " + $json.payload.request.toolName : "LendLoop update: " + $json.payload.request.status }}',
+        toEmail: "={{ $('Verify HMAC').first().json.payload.recipient.email }}",
+        subject: `={{ $('Verify HMAC').first().json.payload.eventType === "request.created" ? "New LendLoop request: " + $('Verify HMAC').first().json.payload.request.toolName : "LendLoop update: " + $('Verify HMAC').first().json.payload.request.status }}`,
         emailFormat: "text",
-        text: `=Hello {{ $json.payload.recipient.name }},
+        text: `=Hello {{ $('Verify HMAC').first().json.payload.recipient.name }},
 
-{{ $json.payload.actor.name }} triggered "{{ $json.payload.eventType }}" for {{ $json.payload.request.toolName }} ({{ $json.payload.request.category }}).
+{{ $('Verify HMAC').first().json.payload.actor.name }} triggered "{{ $('Verify HMAC').first().json.payload.eventType }}" for {{ $('Verify HMAC').first().json.payload.request.toolName }} ({{ $('Verify HMAC').first().json.payload.request.category }}).
 
-Dates: {{ $json.payload.request.startDate }} to {{ $json.payload.request.endDate }}
-Status: {{ $json.payload.request.status }}
+Dates: {{ $('Verify HMAC').first().json.payload.request.startDate }} to {{ $('Verify HMAC').first().json.payload.request.endDate }}
+Status: {{ $('Verify HMAC').first().json.payload.request.status }}
 
 Open LendLoop: {{ $env.LENDLOOP_APP_URL }}/dashboard
 
@@ -142,12 +244,82 @@ This message was sent by an automated LendLoop workflow.`,
       name: "Send notification email",
       type: "n8n-nodes-base.emailSend",
       typeVersion: 2.1,
-      position: [80, -40],
+      position: [600, -40],
       credentials: smtpCredential,
       retryOnFail: true,
       maxTries: 3,
       waitBetweenTries: 2000,
       onError: "continueErrorOutput",
+    },
+    {
+      parameters: { jsCode: signNotificationResultCode },
+      id: "lendloop-request-sign-sent",
+      name: "Sign sent result",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [800, -40],
+    },
+    {
+      parameters: { jsCode: signNotificationFailureCode },
+      id: "lendloop-request-sign-failed",
+      name: "Sign failed result",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [800, 180],
+    },
+    {
+      parameters: {
+        method: "POST",
+        url: "={{ $json.url }}",
+        sendHeaders: true,
+        headerParameters: {
+          parameters: [
+            { name: "Content-Type", value: "application/json" },
+            { name: "X-LendLoop-Timestamp", value: "={{ $json.timestamp }}" },
+            { name: "X-LendLoop-Signature", value: "=sha256={{ $json.signature }}" },
+          ],
+        },
+        sendBody: true,
+        contentType: "raw",
+        rawContentType: "application/json",
+        body: "={{ $json.body }}",
+        options: { timeout: 15000 },
+      },
+      id: "lendloop-request-result-sent",
+      name: "Write sent result",
+      type: "n8n-nodes-base.httpRequest",
+      typeVersion: 4.2,
+      position: [1000, -40],
+      retryOnFail: true,
+      maxTries: 3,
+      waitBetweenTries: 2000,
+    },
+    {
+      parameters: {
+        method: "POST",
+        url: "={{ $json.url }}",
+        sendHeaders: true,
+        headerParameters: {
+          parameters: [
+            { name: "Content-Type", value: "application/json" },
+            { name: "X-LendLoop-Timestamp", value: "={{ $json.timestamp }}" },
+            { name: "X-LendLoop-Signature", value: "=sha256={{ $json.signature }}" },
+          ],
+        },
+        sendBody: true,
+        contentType: "raw",
+        rawContentType: "application/json",
+        body: "={{ $json.body }}",
+        options: { timeout: 15000 },
+      },
+      id: "lendloop-request-result-failed",
+      name: "Write failed result",
+      type: "n8n-nodes-base.httpRequest",
+      typeVersion: 4.2,
+      position: [1000, 180],
+      retryOnFail: true,
+      maxTries: 3,
+      waitBetweenTries: 2000,
     },
     {
       parameters: {
@@ -163,7 +335,7 @@ This message was sent by an automated LendLoop workflow.`,
       name: "Respond 500",
       type: "n8n-nodes-base.respondToWebhook",
       typeVersion: 1.1,
-      position: [320, 160],
+      position: [1200, 180],
     },
     {
       parameters: {
@@ -179,7 +351,7 @@ This message was sent by an automated LendLoop workflow.`,
       name: "Respond 200",
       type: "n8n-nodes-base.respondToWebhook",
       typeVersion: 1.1,
-      position: [320, -40],
+      position: [1200, -40],
     },
   ],
   connections: {
@@ -191,15 +363,39 @@ This message was sent by an automated LendLoop workflow.`,
     },
     "Signature valid?": {
       main: [
-        [{ node: "Send notification email", type: "main", index: 0 }],
+        [{ node: "Sign claim", type: "main", index: 0 }],
         [{ node: "Respond 401", type: "main", index: 0 }],
+      ],
+    },
+    "Sign claim": {
+      main: [[{ node: "Claim notification", type: "main", index: 0 }]],
+    },
+    "Claim notification": {
+      main: [[{ node: "Proceed?", type: "main", index: 0 }]],
+    },
+    "Proceed?": {
+      main: [
+        [{ node: "Send notification email", type: "main", index: 0 }],
+        [{ node: "Respond 200", type: "main", index: 0 }],
       ],
     },
     "Send notification email": {
       main: [
-        [{ node: "Respond 200", type: "main", index: 0 }],
-        [{ node: "Respond 500", type: "main", index: 0 }],
+        [{ node: "Sign sent result", type: "main", index: 0 }],
+        [{ node: "Sign failed result", type: "main", index: 0 }],
       ],
+    },
+    "Sign sent result": {
+      main: [[{ node: "Write sent result", type: "main", index: 0 }]],
+    },
+    "Sign failed result": {
+      main: [[{ node: "Write failed result", type: "main", index: 0 }]],
+    },
+    "Write sent result": {
+      main: [[{ node: "Respond 200", type: "main", index: 0 }]],
+    },
+    "Write failed result": {
+      main: [[{ node: "Respond 500", type: "main", index: 0 }]],
     },
   },
   settings: { executionOrder: "v1", saveManualExecutions: true },
@@ -213,12 +409,13 @@ const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 if (!base || !secret) return [{ json: { error: 'missing_configuration' } }];
 const tz = $env.LENDLOOP_TIMEZONE || 'America/Bogota';
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const path = '/automation/overdue?date=' + encodeURIComponent(date);
+const path = '/automation/overdue';
+const body = JSON.stringify({ date });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const digest = crypto.createHash('sha256').update('').digest('hex');
-const canonical = timestamp + '.GET.' + path + '.' + digest;
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
 const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
-return [{ json: { date, url: base + path, timestamp, signature } }];
+return [{ json: { date, url: base + path, body, timestamp, signature } }];
 `.trim();
 
 const signReminderResultCode = `
@@ -230,6 +427,26 @@ if (!base || !secret) return [{ json: { error: 'missing_configuration' } }];
 const body = JSON.stringify({
   reminderKey: reminder.reminderKey,
   status: 'sent',
+});
+const path = '/automation/reminder-result';
+const timestamp = String(Math.floor(Date.now() / 1000));
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, reminderKey: reminder.reminderKey } }];
+`.trim();
+
+const signFailedReminderResultCode = `
+const crypto = require('crypto');
+const base = String($env.CONVEX_SITE_URL || '').replace(/\\/$/, '');
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
+const reminder = $('Split reminders').item.json;
+if (!base || !secret) return [{ json: { error: 'missing_configuration' } }];
+const errorMessage = String($json.error?.message ?? $json.error ?? 'email_failed').slice(0, 500);
+const body = JSON.stringify({
+  reminderKey: reminder.reminderKey,
+  status: 'failed',
+  error: errorMessage,
 });
 const path = '/automation/reminder-result';
 const timestamp = String(Math.floor(Date.now() / 1000));
@@ -263,15 +480,20 @@ const overdueWorkflow = {
     },
     {
       parameters: {
-        method: "GET",
+        method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
         headerParameters: {
           parameters: [
+            { name: "Content-Type", value: "application/json" },
             { name: "X-LendLoop-Timestamp", value: "={{ $json.timestamp }}" },
             { name: "X-LendLoop-Signature", value: "=sha256={{ $json.signature }}" },
           ],
         },
+        sendBody: true,
+        contentType: "raw",
+        rawContentType: "application/json",
+        body: "={{ $json.body }}",
         options: { timeout: 15000 },
       },
       id: "lendloop-overdue-fetch",
@@ -320,10 +542,18 @@ This is an automated reminder.`,
     {
       parameters: { jsCode: signReminderResultCode },
       id: "lendloop-overdue-sign-result",
-      name: "Sign reminder result",
+      name: "Sign sent result",
       type: "n8n-nodes-base.code",
       typeVersion: 2,
       position: [480, -40],
+    },
+    {
+      parameters: { jsCode: signFailedReminderResultCode },
+      id: "lendloop-overdue-sign-failed",
+      name: "Sign failed result",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [480, 180],
     },
     {
       parameters: {
@@ -354,6 +584,33 @@ This is an automated reminder.`,
     },
     {
       parameters: {
+        method: "POST",
+        url: "={{ $json.url }}",
+        sendHeaders: true,
+        headerParameters: {
+          parameters: [
+            { name: "Content-Type", value: "application/json" },
+            { name: "X-LendLoop-Timestamp", value: "={{ $json.timestamp }}" },
+            { name: "X-LendLoop-Signature", value: "=sha256={{ $json.signature }}" },
+          ],
+        },
+        sendBody: true,
+        contentType: "raw",
+        rawContentType: "application/json",
+        body: "={{ $json.body }}",
+        options: { timeout: 15000 },
+      },
+      id: "lendloop-overdue-writeback-failed",
+      name: "Write failed result",
+      type: "n8n-nodes-base.httpRequest",
+      typeVersion: 4.2,
+      position: [700, 180],
+      retryOnFail: true,
+      maxTries: 3,
+      waitBetweenTries: 2000,
+    },
+    {
+      parameters: {
         fromEmail: "={{ $env.LENDLOOP_FROM_EMAIL }}",
         toEmail: "={{ $env.LENDLOOP_ALERT_EMAIL }}",
         subject: "=LendLoop overdue workflow failed",
@@ -365,7 +622,7 @@ This is an automated reminder.`,
       name: "Alert on failure",
       type: "n8n-nodes-base.emailSend",
       typeVersion: 2.1,
-      position: [480, 180],
+      position: [900, 180],
       credentials: smtpCredential,
       retryOnFail: true,
       maxTries: 2,
@@ -387,12 +644,18 @@ This is an automated reminder.`,
     },
     "Send reminder email": {
       main: [
-        [{ node: "Sign reminder result", type: "main", index: 0 }],
-        [{ node: "Alert on failure", type: "main", index: 0 }],
+        [{ node: "Sign sent result", type: "main", index: 0 }],
+        [{ node: "Sign failed result", type: "main", index: 0 }],
       ],
     },
-    "Sign reminder result": {
+    "Sign sent result": {
       main: [[{ node: "Write reminder result", type: "main", index: 0 }]],
+    },
+    "Sign failed result": {
+      main: [[{ node: "Write failed result", type: "main", index: 0 }]],
+    },
+    "Write failed result": {
+      main: [[{ node: "Alert on failure", type: "main", index: 0 }]],
     },
   },
   settings: { executionOrder: "v1", saveManualExecutions: true },

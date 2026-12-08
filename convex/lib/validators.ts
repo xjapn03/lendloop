@@ -32,6 +32,7 @@ export const requestStatusValidator = v.union(
 
 export const automationStatusValidator = v.union(
   v.literal("pending"),
+  v.literal("processing"),
   v.literal("sent"),
   v.literal("failed"),
   v.literal("skipped"),
