@@ -47,7 +47,10 @@ const DEMO_TOOLS = [
 export const seed = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const existingTool = await ctx.db.query("tools").first();
+    const existingTool = await ctx.db
+      .query("tools")
+      .withIndex("by_deleted", (q) => q.eq("isDeleted", false))
+      .first();
     if (existingTool) {
       return { seeded: false, reason: "tools already exist" };
     }
