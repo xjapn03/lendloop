@@ -14,6 +14,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 concurrency:
   group: deploy-production
@@ -23,6 +24,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       IMAGE: ghcr.io/${{ github.repository_owner }}/lendloop:${{ inputs.image_tag || github.sha }}
@@ -57,6 +59,25 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: lendloop-deploy-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Allow this runner to SSH
+        env:
+          INSTANCE: ${{ vars.LIGHTSAIL_INSTANCE }}
+        run: |
+          set -euo pipefail
+          RUNNER_IP="$(curl -fsS https://api.ipify.org)"
+          echo "RUNNER_IP=${RUNNER_IP}" >> "$GITHUB_ENV"
+          aws lightsail open-instance-public-ports \
+            --instance-name "$INSTANCE" \
+            --port-info fromPort=22,toPort=22,protocol=TCP,cidrs="${RUNNER_IP}/32"
+          sleep 5
 
       - name: Prepare host files
         env:
@@ -102,24 +123,39 @@ jobs:
           EOF
 
       - name: Set up SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+          for attempt in $(seq 1 12); do
+            ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null && break
+            sleep 5
+          done
 
       - name: Upload deploy files
         run: |
-          scp deploy/compose.yaml deploy/Caddyfile \
+          scp -o ConnectTimeout=10 -o BatchMode=yes deploy/compose.yaml deploy/Caddyfile \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/lendloop/"
-          scp .deploy.env "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/lendloop/.env"
+          scp -o ConnectTimeout=10 -o BatchMode=yes .deploy.env \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/lendloop/.env"
+
+      - name: Authenticate host to GHCR
+        env:
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "${{ github.token }}" | \
+            ssh -o ConnectTimeout=10 -o BatchMode=yes \
+              "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+              "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
 
       - name: Restart services
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
-          ssh "$SSH_USER@$SSH_HOST" bash -s <<'REMOTE'
+          ssh -o ConnectTimeout=10 -o BatchMode=yes "$SSH_USER@$SSH_HOST" bash -s <<'REMOTE'
           set -euo pipefail
           cd /opt/lendloop
           chmod 600 .env
@@ -127,7 +163,35 @@ jobs:
           docker compose -f compose.yaml up -d --remove-orphans
           REMOTE
 
+      - name: Log out host from GHCR
+        if: always()
+        continue-on-error: true
+        run: |
+          ssh -o ConnectTimeout=10 -o BatchMode=yes \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            'docker logout ghcr.io || true'
+
+      - name: Close runner SSH port
+        if: always()
+        continue-on-error: true
+        env:
+          INSTANCE: ${{ vars.LIGHTSAIL_INSTANCE }}
+        run: |
+          if [ -n "${RUNNER_IP:-}" ]; then
+            aws lightsail close-instance-public-ports \
+              --instance-name "$INSTANCE" \
+              --port-info fromPort=22,toPort=22,protocol=TCP,cidrs="${RUNNER_IP}/32" || true
+          fi
+
       - name: Smoke test
         run: |
+          for attempt in $(seq 1 30); do
+            curl -fsS "https://${{ vars.APP_DOMAIN }}/api/health" && break
+            sleep 5
+          done
           curl -fsS "https://${{ vars.APP_DOMAIN }}/api/health"
+          for attempt in $(seq 1 30); do
+            curl -fsS "https://${{ vars.N8N_DOMAIN }}/healthz" && break
+            sleep 5
+          done
           curl -fsS "https://${{ vars.N8N_DOMAIN }}/healthz"

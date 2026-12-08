@@ -6,18 +6,25 @@ Estimated cost: **~$14–15/month** plus an optional domain.
 
 ## Current demo
 
-- App: <https://lendloop.13.184.65.44.sslip.io> (`/api/health` returns ok)
-- n8n: <https://n8n.13.184.65.44.sslip.io/healthz>
+- App: <https://lendloop.juanperaza.dev> (`/api/health` returns ok)
+- n8n: <https://n8n.juanperaza.dev/healthz>
 - Instance: Lightsail `small_2_0`, Ubuntu 24.04, `us-east-2`, static IP `13.184.65.44`
 - Budget: `LendLoopMonthly`, $20/month, alerts at 80% actual and 100% forecasted
+- DNS: Cloudflare `juanperaza.dev`; `lendloop` and `n8n` are **DNS only** A records
+  to the static IP. Clerk uses `clerk.lendloop`, `accounts.lendloop`,
+  `clkmail.lendloop`, the DKIM CNAMEs, and `_dmarc.lendloop` (all DNS only).
 - Data: Convex production deployment `colorless-cat-417` with demo tools seeded
-- Auth: Clerk development instance with a `convex` JWT template; the dashboard and
-  a signed-in Playwright run are verified. Sign up with the email in `ADMIN_EMAILS`
-  to receive the Admin role.
+- Auth: Clerk **production** instance on `lendloop.juanperaza.dev` with a `convex`
+  JWT template. The Convex issuer is `https://clerk.lendloop.juanperaza.dev`.
+  Users from the old development instance do not migrate; sign up again with the
+  email in `ADMIN_EMAILS` to receive the Admin role.
 - n8n: the instance is live; the three workflows are imported, the request and
   overdue workflows are active, and the error workflow is linked. The owner account
   is configured. SMTP points at an Ethereal test account, so emails are accepted
   and captured by the test mailbox rather than delivered to the recipient.
+- Deploys: the `Deploy` workflow builds the image, pushes it to GHCR, and deploys
+  over SSH. It logs the host in to GHCR with the short-lived workflow token and
+  logs out after the pull, so no long-lived registry PAT is stored on the host.
 
 ## AWS Builder credits
 
@@ -41,7 +48,8 @@ would still consume budget.
 - An SSH key pair
 - Clerk **production** instance and keys
 - Convex production deployment (`npx convex deploy`)
-- A GHCR package. Either make the package public, or run `docker login ghcr.io` once on the host with a PAT that has `read:packages`.
+- A GHCR package; the deploy workflow authenticates the host with the short-lived
+  workflow token, so no manual registry login is required.
 
 ## 1. Terraform
 
@@ -68,18 +76,21 @@ The instance gets:
 
 ```bash
 npx convex deploy
-npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-prod-app.clerk.accounts.dev
+npx convex env set CLERK_JWT_ISSUER_DOMAIN https://clerk.yourdomain.com
 npx convex env set ADMIN_EMAILS you@example.com
 npx convex env set N8N_WEBHOOK_URL https://n8n.example.com/webhook/lendloop/request-event
 npx convex env set CONVEX_TO_N8N_SECRET "$(openssl rand -hex 32)"
 npx convex env set N8N_TO_CONVEX_SECRET "$(openssl rand -hex 32)"
 ```
 
-Copy the values into the GitHub environment secrets and `deploy/.env` on the host.
+The issuer is the Clerk production Frontend API URL (`https://clerk.<domain>`),
+not the development `*.clerk.accounts.dev` host. Copy the two HMAC values into the
+n8n environment as `LENDLOOP_INBOUND_SECRET` and `LENDLOOP_OUTBOUND_SECRET`; they
+must match the Convex `CONVEX_TO_N8N_SECRET` / `N8N_TO_CONVEX_SECRET` values.
 
 ## 3. GitHub Actions
 
-Required repository/environment secrets:
+Environment **secrets** (environment `production`):
 
 | Secret | Purpose |
 |---|---|
@@ -91,24 +102,29 @@ Required repository/environment secrets:
 | `N8N_ENCRYPTION_KEY` | n8n credential encryption (secret) |
 | `LENDLOOP_INBOUND_SECRET` | Convex → n8n HMAC (secret) |
 | `LENDLOOP_OUTBOUND_SECRET` | n8n → Convex HMAC (secret) |
+| `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC role that opens/closes the runner SSH port |
 
-Repository variables (not secrets): `APP_DOMAIN`, `N8N_DOMAIN`, `ACME_EMAIL`,
+Environment **variables** (not secrets): `APP_DOMAIN`, `N8N_DOMAIN`, `ACME_EMAIL`,
 `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CONVEX_URL`,
 `NEXT_PUBLIC_CONVEX_SITE_URL`, `NEXT_PUBLIC_APP_URL`, `LENDLOOP_FROM_EMAIL`,
-`LENDLOOP_ALERT_EMAIL`. The `NEXT_PUBLIC_*` values are intentionally public and
+`LENDLOOP_ALERT_EMAIL`, `AWS_REGION` (`us-east-2`), `LIGHTSAIL_INSTANCE`
+(`lendloop-app`). The `NEXT_PUBLIC_*` values are intentionally public and
 are baked into the image at build time.
 
 The deploy workflow builds the image, pushes to GHCR, writes `/opt/lendloop/.env`
 with `600` permissions, copies the Compose/Caddy files, pulls, restarts, and
-smoke-tests `/api/health`. If the GHCR package is private, authenticate the host
-once:
+smoke-tests `/api/health`. Both jobs use the `production` environment so the
+environment variables reach the build. The deploy job authenticates the host to
+GHCR with the short-lived workflow `GITHUB_TOKEN` (passed over stdin, never in
+logs) and logs out after the pull, so no long-lived registry PAT is stored on the
+host.
 
-```bash
-docker login ghcr.io -u <github-user> --password-stdin <<< "$GHCR_PAT"
-```
-
-The login persists in `/home/ubuntu/.docker/config.json`; do not put the PAT in
-`.env` or the repository.
+The Lightsail firewall keeps SSH closed to the internet. The deploy job assumes an
+AWS IAM role via GitHub OIDC (`AWS_DEPLOY_ROLE_ARN`) whose only permissions are
+`lightsail:OpenInstancePublicPorts`, `lightsail:CloseInstancePublicPorts`, and
+`lightsail:GetInstancePortStates`. It opens port 22 only for the runner's public
+IP, deploys, and closes that CIDR in an `if: always()` cleanup step. No long-lived
+AWS access keys are stored in GitHub.
 
 ## 4. n8n production
 
@@ -132,6 +148,11 @@ curl -fsS https://n8n.example.com/healthz
 ```
 
 - Sign in with the admin email; verify the Admin tab appears.
+- Optional demo polish: transfer the seeded listings to the real admin account
+  after the first production sign-in:
+  ```bash
+  npx convex run seed:assignDemoToolsToEmail '{"email":"you@example.com"}'
+  ```
 - Create a tool, request it from a second user, approve, return.
 - Check n8n Executions and Mailpit/provider logs.
 - Create an overdue loan (or invoke `prepareOverdue` with a test date) and run the
@@ -144,7 +165,9 @@ curl -fsS https://n8n.example.com/healthz
 - CloudWatch agent or UptimeRobot for availability; Sentry for app errors.
 - Rotate HMAC secrets with a dual-accept window.
 - Patch the host monthly; `docker compose pull` for image updates.
-- Rollback: deploy the previous image tag and `docker compose up -d`.
+- Rollback: deploy the previous image tag and `docker compose up -d`. The demo
+  keeps the pre-production image as `localhost/lendloop:prod-devclerk` on the host
+  and a `600` `.env` backup in `/opt/lendloop/`.
 
 ## Optional local AWS emulation
 
