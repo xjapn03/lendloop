@@ -23,6 +23,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       IMAGE: ghcr.io/${{ github.repository_owner }}/lendloop:${{ inputs.image_tag || github.sha }}
@@ -114,6 +115,14 @@ jobs:
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/lendloop/"
           scp .deploy.env "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/lendloop/.env"
 
+      - name: Authenticate host to GHCR
+        env:
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "${{ github.token }}" | \
+            ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+              "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+
       - name: Restart services
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -126,6 +135,12 @@ jobs:
           docker compose -f compose.yaml pull
           docker compose -f compose.yaml up -d --remove-orphans
           REMOTE
+
+      - name: Log out host from GHCR
+        if: always()
+        run: |
+          ssh "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            'docker logout ghcr.io || true'
 
       - name: Smoke test
         run: |
