@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ConvexHttpClient } from "convex/browser";
 import { ArrowRight, BellRing, CalendarCheck, Repeat2, ShieldCheck, Wrench } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { CATEGORY_LABELS, type ToolCategory } from "@/convex/lib/constants";
+import { CATEGORY_LABELS, TOOL_CATEGORIES, type ToolCategory } from "@/convex/lib/constants";
 import { AuthActions } from "@/components/auth-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -110,6 +110,24 @@ export default async function HomePage() {
           </div>
         </section>
 
+        <section className="border-b border-stone-200/80 bg-white">
+          <div className="container-page grid grid-cols-2 gap-6 py-8 sm:grid-cols-4">
+            {[
+              { value: String(tools.length), label: "Tools available now" },
+              { value: String(TOOL_CATEGORIES.length), label: "Categories" },
+              { value: "3", label: "Automation workflows" },
+              { value: "0", label: "Listing fees" },
+            ].map((stat) => (
+              <div key={stat.label}>
+                <p className="text-2xl font-semibold tracking-tight text-stone-900">{stat.value}</p>
+                <p className="mt-1 text-xs font-medium uppercase tracking-wide text-stone-500">
+                  {stat.label}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section id="available" className="container-page py-16 md:py-20">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -125,6 +143,21 @@ export default async function HomePage() {
               manage loans.
             </p>
           </div>
+
+          {tools.length > 0 ? (
+            <div className="mt-6 flex flex-wrap gap-2">
+              {Object.entries(
+                tools.reduce<Record<string, number>>((acc, tool) => {
+                  acc[tool.category] = (acc[tool.category] ?? 0) + 1;
+                  return acc;
+                }, {}),
+              ).map(([category, count]) => (
+                <Badge key={category} tone="neutral">
+                  {CATEGORY_LABELS[category as ToolCategory] ?? category} · {count}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
 
           {tools.length === 0 ? (
             <EmptyState
@@ -185,11 +218,74 @@ export default async function HomePage() {
             ))}
           </div>
         </section>
+
+        <section className="container-page grid gap-6 py-14 md:grid-cols-3">
+          {[
+            {
+              icon: ShieldCheck,
+              title: "Authorization in Convex",
+              copy: "Every mutation checks the signed-in user, the object, and the role. The UI is defense in depth.",
+            },
+            {
+              icon: BellRing,
+              title: "Signed automation",
+              copy: "HMAC-SHA256 in both directions, a 300-second replay window, and idempotent write-backs.",
+            },
+            {
+              icon: Repeat2,
+              title: "Data minimization",
+              copy: "The public board exposes only name, category, and availability. No owner details.",
+            },
+          ].map((item) => (
+            <div key={item.title} className="flex gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-stone-900 text-white">
+                <item.icon className="h-4 w-4" aria-hidden />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-stone-900">{item.title}</h3>
+                <p className="mt-1 text-sm leading-6 text-stone-500">{item.copy}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        <section className="border-t border-stone-200/80 bg-stone-900 text-white">
+          <div className="container-page flex flex-col items-start justify-between gap-6 py-12 md:flex-row md:items-center">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-300">
+                Ready to lend or borrow?
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight">
+                Start with the tools already on your street.
+              </h2>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-stone-300">
+                Sign in with Google or email, list a tool, and request a date range. The owner
+                confirms the return.
+              </p>
+            </div>
+            <Link
+              href="/sign-in"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-100"
+            >
+              Sign in to lend or borrow <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
+          </div>
+        </section>
       </main>
 
       <footer className="container-page flex flex-col gap-2 py-10 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
         <p>LendLoop — a take-home build for Fluence International.</p>
-        <p>Next.js · Clerk · Convex · n8n · AWS</p>
+        <p>
+          <a
+            href="https://github.com/xjapn03/lendloop"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium hover:text-stone-900"
+          >
+            Source on GitHub
+          </a>
+          {" · "}Next.js · Clerk · Convex · n8n · AWS
+        </p>
       </footer>
     </div>
   );
