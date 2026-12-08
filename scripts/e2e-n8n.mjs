@@ -27,6 +27,10 @@ const mailpitUrl = "http://127.0.0.1:8025";
 
 const state = { claims: [], results: [], overdueRequests: [], reminderResults: [] };
 
+function isN8nContainer(name) {
+  return name.endsWith("_n8n_1") || name.endsWith("-n8n-1");
+}
+
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -220,7 +224,7 @@ async function main() {
       .split("\n")
       .map((name) => name.trim())
       .filter(Boolean);
-    container = containerNames.find((name) => name.endsWith("_n8n_1")) ?? "";
+    container = containerNames.find(isN8nContainer) ?? "";
     if (!container) throw new Error("Could not find the n8n container.");
     await waitForN8nReady(container);
 
@@ -330,7 +334,7 @@ async function main() {
       (await run("docker", ["ps", "--format", "{{.Names}}"], { capture: true })).stdout
         .split("\n")
         .map((name) => name.trim())
-        .find((name) => name.endsWith("_n8n_1")) ?? container;
+        .find(isN8nContainer) ?? container;
     await waitForN8nReady(container);
 
     console.log("triggering the request notification workflow…");
