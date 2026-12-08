@@ -48,7 +48,8 @@ would still consume budget.
 - An SSH key pair
 - Clerk **production** instance and keys
 - Convex production deployment (`npx convex deploy`)
-- A GHCR package. Either make the package public, or run `docker login ghcr.io` once on the host with a PAT that has `read:packages`.
+- A GHCR package; the deploy workflow authenticates the host with the short-lived
+  workflow token, so no manual registry login is required.
 
 ## 1. Terraform
 
