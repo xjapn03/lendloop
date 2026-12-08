@@ -136,7 +136,7 @@ After the first deploy:
    the date sent to Convex match the neighborhood.
 2. Create the `LendLoop SMTP` credential (Resend/Brevo/SES SMTP).
 3. Import the three workflow JSON files.
-4. Set each workflow's **Error Workflow** to the error handler.
+4. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
 5. Activate the request and overdue workflows.
 6. Run a signed test with `scripts/sign-webhook.mjs` against the public webhook.
 

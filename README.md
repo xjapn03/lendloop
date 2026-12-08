@@ -57,9 +57,17 @@ TypeScript**.
 
 - **Request notification:** Convex calls an n8n webhook with an HMAC-signed,
   minimal payload when a request is created or changes status.
-- **Overdue reminders:** n8n runs daily at 08:00 UTC, fetches overdue loans from a
-  signed Convex HTTP endpoint, emails borrowers, and writes the result back.
-- **Error workflow:** failed runs are visible in n8n and emailed to the operator.
+- **Overdue reminders:** n8n runs daily at 08:00 in `APP_TIMEZONE` (default
+  `America/Bogota`), POSTs to a signed Convex endpoint, emails borrowers, and
+  writes the result back as `sent` or `failed`.
+- **Send idempotency:** Convex records a pending event and n8n claims it before
+  emailing. A retry after a timeout sees `processing`/`sent` and skips, so the
+  borrower does not get a duplicate.
+- **Visible failures:** failed reminders and notification events are stored in
+  Convex and shown in the admin **Automation** panel, even when SMTP is down.
+- **Error workflow:** failed runs are visible in n8n and emailed to the operator;
+  `npm run workflows:link-error` links it through the n8n API instead of a manual
+  UI step.
 - **Idempotent write-backs:** `reminderKey` and event keys prevent duplicate rows
   and reminders.
 - **Tool removal:** pending requests are cancelled; admins can force-cancel
@@ -156,6 +164,9 @@ X-LendLoop-Signature: sha256=<hex>
 X-LendLoop-Idempotency-Key: <eventId>   # Convex -> n8n
 ```
 
+The request workflow claims `eventId` before sending and writes the result back;
+the same key is safe to retry.
+
 - `path` includes the query string (for example `/automation/overdue?date=…`).
 - Reject timestamps outside 300 seconds.
 - The request workflow uses n8n’s **Raw Body** option.
@@ -168,6 +179,8 @@ Required env pairs:
 |---|---|
 | `CONVEX_TO_N8N_SECRET` | `LENDLOOP_INBOUND_SECRET` |
 | `N8N_TO_CONVEX_SECRET` | `LENDLOOP_OUTBOUND_SECRET` |
+| `APP_TIMEZONE` | `LENDLOOP_TIMEZONE` |
+| — | `N8N_API_KEY` (only for `workflows:link-error`) |
 
 ---
 
@@ -213,8 +226,9 @@ docker compose -f n8n/compose.yaml up -d
 ```
 
 Open <http://localhost:5678>, import the three workflows, create the
-`LendLoop SMTP` credential against Mailpit (`mailpit:1025`, no TLS/auth), and set
-the error workflow on both main workflows. Mailpit: <http://localhost:8025>.
+`LendLoop SMTP` credential against Mailpit (`mailpit:1025`, no TLS/auth), and link
+the error workflow with `npm run workflows:link-error` (or the UI). Mailpit:
+<http://localhost:8025>.
 
 Convex Cloud cannot reach `localhost`. Use `cloudflared tunnel --url
 http://localhost:5678` or deploy n8n to Lightsail. Full walkthrough:
@@ -240,7 +254,9 @@ npm run build
 - `convex/tests/removal.test.ts` — owner block with approved loans, admin
   force-cancel, deleted-tool reminders.
 - `convex/tests/automation.test.ts` — one reminder per loan/date, no duplicates
-  after `sent`.
+  after `sent`, no starvation, failed reminders recorded.
+- `convex/tests/http.test.ts` — signed POST endpoints, missing-signature 401,
+  notification claim/result idempotency, reminder result.
 - `e2e/public.spec.ts` — public smoke test (Playwright).
 - `scripts/sign-webhook.mjs` — manual signed webhook test, including 401.
 
