@@ -559,7 +559,7 @@ Signatures, secrets, idempotency and visible failures:
 
 **Take-home assignment — failed runs surface in Discord (operator alert):**
 
-<img src="docs/screenshots/n8n-errorhandler-notification-discord.png" width="780" alt="Take-home assignment evidence: the LendLoop error workflow posts a failure alert to Discord">
+<img src="docs/screenshots/Take-home%20assignment.png" width="780" alt="Take-home assignment evidence: the LendLoop error workflow posts a failure alert to Discord">
 
 <details>
 <summary>Error workflow, executions and credentials</summary>
