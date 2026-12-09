@@ -99,8 +99,8 @@ stays in the n8n host environment.
 
 ## 6. Verify
 
-Send an authenticated test webhook with the value of the n8n `LendLoop inbound
-secret` Header Auth credential (the same value as Convex `CONVEX_TO_N8N_SECRET`):
+Send an HMAC-signed test webhook with the inbound shared secret (the same value
+as Convex `CONVEX_TO_N8N_SECRET` / n8n `LENDLOOP_INBOUND_SECRET`):
 
 ```bash
 LENDLOOP_SECRET=... WEBHOOK_URL=https://n8n.juanperaza.dev/webhook/lendloop/request-event \

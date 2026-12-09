@@ -1,12 +1,8 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import {
-  inboundSecrets,
-  isFreshTimestamp,
-  sha256Hex,
-  timingSafeEqualString,
-} from "./lib/webhookAuth";
+import { verifyRequestSignature } from "./lib/hmac";
+import { inboundSecrets } from "./lib/webhookAuth";
 import {
   claimNotificationSchema,
   notificationResultSchema,
@@ -36,23 +32,16 @@ async function verifyInbound(
     return { ok: false, response: json({ error: "automation_not_configured" }, 500) };
   }
 
-  const keyId = request.headers.get("x-lendloop-key-id") ?? "default";
-  const secret = secrets[keyId];
+  const keyId = request.headers.get("x-lendloop-key-id") ?? "v1";
+  const secret = secrets[keyId] ?? secrets.default;
   if (!secret) {
     return { ok: false, response: json({ error: "unknown_key" }, 401) };
   }
 
-  const provided = request.headers.get("x-lendloop-secret") ?? "";
-  if (!provided) {
-    return { ok: false, response: json({ error: "missing_secret" }, 401) };
-  }
-  if (!timingSafeEqualString(secret, provided)) {
-    return { ok: false, response: json({ error: "invalid_secret" }, 401) };
-  }
-
   const timestamp = request.headers.get("x-lendloop-timestamp") ?? "";
-  if (!isFreshTimestamp(timestamp)) {
-    return { ok: false, response: json({ error: "timestamp_out_of_window" }, 401) };
+  const signature = request.headers.get("x-lendloop-signature") ?? "";
+  if (!timestamp || !signature) {
+    return { ok: false, response: json({ error: "missing_signature" }, 401) };
   }
 
   const rawBody = await request.text();
@@ -60,12 +49,17 @@ async function verifyInbound(
     return { ok: false, response: json({ error: "body_too_large" }, 413) };
   }
 
-  const bodyHash = (request.headers.get("x-lendloop-body-sha256") ?? "").toLowerCase();
-  if (!bodyHash) {
-    return { ok: false, response: json({ error: "missing_body_hash" }, 401) };
-  }
-  if (bodyHash !== (await sha256Hex(rawBody)).toLowerCase()) {
-    return { ok: false, response: json({ error: "invalid_body_hash" }, 401) };
+  const url = new URL(request.url);
+  const result = await verifyRequestSignature({
+    secret,
+    timestamp,
+    signature,
+    method: request.method,
+    path: `${url.pathname}${url.search}`,
+    body: rawBody,
+  });
+  if (!result.ok) {
+    return { ok: false, response: json({ error: result.reason }, 401) };
   }
 
   return { ok: true, rawBody };

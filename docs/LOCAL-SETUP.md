@@ -125,21 +125,21 @@ npx convex env set N8N_WEBHOOK_URL http://localhost:5678/webhook/lendloop/reques
 # npx convex env set N8N_WEBHOOK_URL https://xxx.trycloudflare.com/webhook/lendloop/request-event
 ```
 
-Create two **Header Auth** credentials in n8n with header `X-LendLoop-Secret`:
-`LendLoop inbound secret` and `LendLoop outbound secret`. Select the inbound one
-on the Webhook node and the outbound one on every HTTP Request node.
-
-Use the same secret values in both places:
+Set the same shared secret values in n8n env (`n8n/.env`):
 
 | Convex | n8n |
 |---|---|
-| `CONVEX_TO_N8N_SECRET` | `LendLoop inbound secret` (Header Auth) |
-| `N8N_TO_CONVEX_SECRET` (or `N8N_TO_CONVEX_SECRETS`) | `LendLoop outbound secret` (Header Auth) |
+| `CONVEX_TO_N8N_SECRET` | `LENDLOOP_INBOUND_SECRET` |
+| `N8N_TO_CONVEX_SECRET` (or `N8N_TO_CONVEX_SECRETS`) | `LENDLOOP_OUTBOUND_SECRET` |
+
+`n8n/compose.yaml` sets `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` so the Code nodes can
+read them. HMAC-SHA256 is the primary authentication; Header Auth is optional as a
+second layer.
 
 Test the authentication:
 
 ```bash
-LENDLOOP_SECRET="<inbound credential value>" \
+LENDLOOP_SECRET="<inbound secret>" \
   WEBHOOK_URL="http://localhost:5678/webhook/lendloop/request-event" \
   node scripts/sign-webhook.mjs
 ```
@@ -185,7 +185,7 @@ configuration fail the job instead of skipping.
 ### n8n end-to-end flow
 
 `npm run test:e2e:n8n` starts `n8n/compose.yaml` (n8n, Postgres, Mailpit), imports
-the generated workflows and Header Auth/SMTP credentials, and runs a fake Convex
+the generated workflows and SMTP credential, and runs a fake Convex
 HTTP server on `3211`. It triggers the request notification webhook and the
 overdue workflow (via the Manual trigger), then asserts the claim/result calls
 and the delivered Mailpit messages. It needs Docker/Podman and no secrets. The

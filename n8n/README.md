@@ -6,7 +6,7 @@ placeholders created in the n8n UI.
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `request-notification.json` | Header Auth webhook | Verifies timestamp/body hash, claims the event, sends one email, and writes the result back |
+| `request-notification.json` | HMAC webhook | Verifies the HMAC signature and timestamp, claims the event, sends one email, and writes the result back |
 | `overdue-reminders.json` | Daily schedule (08:00 UTC) | Fetches overdue loans from Convex, emails borrowers, writes results back |
 | `error-handler.json` | Error Trigger | Emails and posts a Discord alert for failed runs |
 
@@ -46,17 +46,21 @@ N8N_BASE_URL=https://n8n.example.com N8N_API_KEY=... npm run workflows:link-erro
 
 ### Credentials and configuration
 
-The workflows use n8n credentials, not environment-variable secrets:
+The workflows use HMAC-SHA256 with secrets from n8n environment variables:
 
-- `LendLoop inbound secret` — **Header Auth** credential with header
-  `X-LendLoop-Secret`, selected on the Webhook node. Convex sends the same value
-  as `CONVEX_TO_N8N_SECRET`.
-- `LendLoop outbound secret` — **Header Auth** credential with header
-  `X-LendLoop-Secret`, selected on every HTTP Request node. Convex reads it from
-  `N8N_TO_CONVEX_SECRETS`, a JSON map keyed by `X-LendLoop-Key-Id`
+- `LENDLOOP_INBOUND_SECRET` — shared secret for Convex → n8n. Convex stores the
+  same value in `CONVEX_TO_N8N_SECRET`. Optional rotation map:
+  `LENDLOOP_INBOUND_SECRETS={"v2":"...","v1":"..."}`, keyed by
+  `X-LendLoop-Key-Id`.
+- `LENDLOOP_OUTBOUND_SECRET` — shared secret for n8n → Convex. Convex reads it
+  from `N8N_TO_CONVEX_SECRETS`, a JSON map keyed by `X-LendLoop-Key-Id`
   (for example `{"v1":"..."}`), or from `N8N_TO_CONVEX_SECRET` for local setups.
 - `LendLoop SMTP` — the SMTP credential.
 - `LendLoop Discord alerts` — the Discord webhook credential.
+
+`N8N_BLOCK_ENV_ACCESS_IN_NODE` is `false` so the Code nodes can read the two
+secrets. Header Auth credentials are optional as a second layer on the webhook;
+the HMAC signature is the primary authentication.
 
 The exported JSON contains placeholders only; create the credentials in the n8n
 UI and select them. Non-secret values (Convex site URL, app URL, From/alert
@@ -95,18 +99,17 @@ URL changes on restart; update the Convex env var each time.
 
 ## Webhook auth contract
 
-Both directions send a **Header Auth** credential plus:
+Both directions sign `timestamp.method.path.sha256(rawBody)` with HMAC-SHA256:
 
 ```text
-X-LendLoop-Secret: <credential value>
+X-LendLoop-Signature: sha256=<hex>
 X-LendLoop-Key-Id: v1
 X-LendLoop-Timestamp: <unix seconds>
-X-LendLoop-Body-SHA256: <hex(sha256(rawBody))>
 X-LendLoop-Idempotency-Key: <eventId>   # Convex -> n8n
 ```
 
-The receiving side compares the secret in constant time, rejects timestamps
-outside 300 seconds, and verifies the body hash. The overdue call is a `POST` with
+The receiving side selects the secret by key id, recomputes the canonical string,
+compares in constant time, and rejects timestamps outside 300 seconds. The overdue call is a `POST` with
 a `{ "date": "YYYY-MM-DD" }` JSON body; the request webhook uses the raw body
 option. The request workflow claims `X-LendLoop-Idempotency-Key` before sending,
 so a retry after a timeout does not duplicate the email.
@@ -114,11 +117,14 @@ so a retry after a timeout does not duplicate the email.
 ## Testing
 
 ```bash
-# Valid Header Auth credential (adjust the secret and URL)
+# Valid HMAC signature (adjust the secret and URL)
 LENDLOOP_SECRET=... node scripts/sign-webhook.mjs
 
 # Invalid secret should return 401
 LENDLOOP_SECRET=wrong node scripts/sign-webhook.mjs
+
+# Stale timestamp should return 401
+LENDLOOP_SECRET=... LENDLOOP_TIMESTAMP=$(( $(date +%s) - 301 )) node scripts/sign-webhook.mjs
 ```
 
 Check n8n **Executions** for each run. Failed runs are visible there and are also

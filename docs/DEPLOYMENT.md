@@ -89,10 +89,12 @@ npx convex env set DISCORD_ALERT_WEBHOOK_URL "https://discord.com/api/webhooks/.
 ```
 
 The issuer is the Clerk production Frontend API URL (`https://clerk.<domain>`),
-not the development `*.clerk.accounts.dev` host. Create two n8n **Header Auth**
-credentials with header `X-LendLoop-Secret`: `LendLoop inbound secret` (value =
-`CONVEX_TO_N8N_SECRET`) and `LendLoop outbound secret` (value = the `v1` entry in
-`N8N_TO_CONVEX_SECRETS`). Select them on the Webhook and HTTP Request nodes.
+not the development `*.clerk.accounts.dev` host. Set the n8n environment:
+`LENDLOOP_INBOUND_SECRET` = `CONVEX_TO_N8N_SECRET` and
+`LENDLOOP_OUTBOUND_SECRET` = the `v1` entry in `N8N_TO_CONVEX_SECRETS`. The
+generated Code nodes sign and verify HMAC-SHA256 with these shared secrets;
+`N8N_BLOCK_ENV_ACCESS_IN_NODE` must be `false`. Header Auth credentials are
+optional as a second layer; the HMAC signature is the primary authentication.
 
 ## 3. GitHub Actions
 
@@ -142,11 +144,12 @@ After the first deploy:
 3. Create the `LendLoop Discord alerts` credential (Discord → Webhook URL) and
    select it in the error workflow’s **Discord alert** node. The error workflow
    posts to both email and Discord; one channel failing does not stop the other.
-4. Create two **Header Auth** credentials with header `X-LendLoop-Secret`:
-   `LendLoop inbound secret` (Convex `CONVEX_TO_N8N_SECRET`) and
-   `LendLoop outbound secret` (the `v1` value in `N8N_TO_CONVEX_SECRETS`).
-5. Import the three workflow JSON files and select the inbound credential on the
-   Webhook node and the outbound credential on every HTTP Request node.
+4. Set n8n env `LENDLOOP_INBOUND_SECRET` (Convex `CONVEX_TO_N8N_SECRET`) and
+   `LENDLOOP_OUTBOUND_SECRET` (the `v1` value in `N8N_TO_CONVEX_SECRETS`), with
+   `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`. HMAC is the primary auth; Header Auth is
+   optional as a second layer.
+5. Import the three workflow JSON files. HMAC needs no credential selection;
+   select the SMTP and Discord credentials on their nodes.
 6. Link the error workflow with `N8N_BASE_URL=... N8N_API_KEY=... npm run workflows:link-error` (or the UI).
 7. Activate the request and overdue workflows.
 8. Run an authenticated test with `scripts/sign-webhook.mjs` against the public webhook.

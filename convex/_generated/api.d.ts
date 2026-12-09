@@ -19,6 +19,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_constants from "../lib/constants.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_hmac from "../lib/hmac.js";
 import type * as lib_notifications from "../lib/notifications.js";
 import type * as lib_toolLifecycle from "../lib/toolLifecycle.js";
 import type * as lib_validation from "../lib/validation.js";
@@ -47,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   "lib/constants": typeof lib_constants;
   "lib/dates": typeof lib_dates;
   "lib/errors": typeof lib_errors;
+  "lib/hmac": typeof lib_hmac;
   "lib/notifications": typeof lib_notifications;
   "lib/toolLifecycle": typeof lib_toolLifecycle;
   "lib/validation": typeof lib_validation;

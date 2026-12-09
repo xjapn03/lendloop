@@ -11,11 +11,11 @@ docker compose -f /opt/lendloop/compose.yaml logs --tail=200 app
 
 ## n8n webhook returns 401
 
-1. Confirm the Webhook node uses the `LendLoop inbound secret` Header Auth
-   credential, with header `X-LendLoop-Secret` equal to Convex
-   `CONVEX_TO_N8N_SECRET`.
+1. Confirm n8n `LENDLOOP_INBOUND_SECRET` matches Convex `CONVEX_TO_N8N_SECRET`
+   (or the `X-LendLoop-Key-Id` is present in `LENDLOOP_INBOUND_SECRETS`).
 2. Check the host clock (`timedatectl`); the timestamp window is 300 seconds.
-3. Confirm the Webhook node has **Raw Body** enabled and the body hash is intact.
+3. Confirm the Webhook node has **Raw Body** enabled so the HMAC covers the exact
+   bytes, and that `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
 4. Re-run `LENDLOOP_SECRET=... node scripts/sign-webhook.mjs` against the same
    URL.
 
@@ -58,16 +58,16 @@ workflows; do not delete the Postgres volume first.
 ## Rotate webhook secrets
 
 1. Generate a new secret and choose a new key id (for example `v2`).
-2. Update the n8n `LendLoop inbound secret` and `LendLoop outbound secret`
-   Header Auth credentials.
+2. Update n8n `LENDLOOP_INBOUND_SECRET` / `LENDLOOP_INBOUND_SECRETS` and
+   `LENDLOOP_OUTBOUND_SECRET` (or the outbound key id) and restart n8n.
 3. Convex: set `CONVEX_TO_N8N_SECRET` to the new inbound value and add the new
    outbound value to `N8N_TO_CONVEX_SECRETS` while keeping the old key:
    `{"v2":"<new>","v1":"<old>"}`.
-4. Update the outbound `X-LendLoop-Key-Id` header in the workflows to `v2` and
-   re-import them.
-5. Remove the old key from `N8N_TO_CONVEX_SECRETS` after in-flight requests
-   drain. Inbound rotation is atomic: update the credential and Convex env
-   together.
+4. Update the outbound `X-LendLoop-Key-Id` header in the workflows to `v2`
+   (`LENDLOOP_OUTBOUND_KEY_ID`) and re-import them.
+5. Remove the old key from `N8N_TO_CONVEX_SECRETS` (and the n8n inbound map)
+   after in-flight requests drain. Inbound rotation is atomic: update the n8n
+   env and Convex env together.
 
 ## Rollback
 

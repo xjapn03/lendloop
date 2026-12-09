@@ -1,6 +1,6 @@
 # ADR 0003 — Signed, idempotent n8n integration
 
-- Status: accepted; updated 2026-12-08 (leases and Header Auth credentials)
+- Status: accepted; updated 2026-12-09 (HMAC restored; secrets in n8n/Convex env)
 - Date: 2026-12-07
 
 ## Context
@@ -22,8 +22,9 @@ product failures. Secrets must not be exported with workflow JSON.
   query string.
 - Header `X-LendLoop-Signature: sha256=<hex>` and `X-LendLoop-Timestamp` (Unix
   seconds). Reject outside a 300-second window.
-- Two separate secrets: `CONVEX_TO_N8N_SECRET` / `LENDLOOP_INBOUND_SECRET` and
-  `N8N_TO_CONVEX_SECRET` / `LENDLOOP_OUTBOUND_SECRET`.
+- Two separate shared secrets: `CONVEX_TO_N8N_SECRET` / `LENDLOOP_INBOUND_SECRET`
+  (Convex → n8n) and `N8N_TO_CONVEX_SECRETS` / `LENDLOOP_OUTBOUND_SECRET`
+  (n8n → Convex), with `X-LendLoop-Key-Id` for rotation.
 - Convex action posts the request event with `X-LendLoop-Idempotency-Key`.
 - Reminders use `reminderKey = ${loanId}:${date}`. `prepareOverdue` inserts a
   pending reminder once; `completeReminder` is a no-op if already sent.
@@ -70,28 +71,32 @@ email but before n8n recorded the result can produce a rare duplicate; the
 attempt and the `lease_expired`/failure are visible in the admin Automation panel.
 This is preferred over silent loss.
 
-## Update — 2026-12-08: n8n credentials instead of env HMAC
+## Update — 2026-12-09: HMAC restored (environment secrets)
 
-n8n Code nodes cannot read n8n credentials by design, so the original design kept
-the HMAC secrets in `$env`. To meet the "n8n credentials" requirement, the
-transport is now:
+The assignment explicitly requires HMAC-SHA256 signing of the payload and
+signature verification at the receiver, so the transport is HMAC again. The
+secrets live in **n8n and Convex environment variables** (allowed by the brief);
+n8n Header Auth credentials are not required, though they can be kept as a
+second layer on the webhook.
 
-- **Convex → n8n:** the Webhook node uses the **Header Auth** credential
-  `LendLoop inbound secret` (header `X-LendLoop-Secret`). Convex sends the same
-  value from `CONVEX_TO_N8N_SECRET`, plus `X-LendLoop-Timestamp` and
-  `X-LendLoop-Body-SHA256`; a Code node verifies the timestamp and body hash
-  without reading a secret.
-- **n8n → Convex:** every HTTP Request node uses the **Header Auth** credential
-  `LendLoop outbound secret` (header `X-LendLoop-Secret`) and sends
-  `X-LendLoop-Timestamp`, `X-LendLoop-Body-SHA256`, and `X-LendLoop-Key-Id`.
-  Convex compares the secret in constant time, checks the 300-second window and
-  body hash, and selects the secret by key id from `N8N_TO_CONVEX_SECRETS`
-  (for example `{"v2":"...","v1":"..."}`) or the single local
-  `N8N_TO_CONVEX_SECRET`.
-- `N8N_BLOCK_ENV_ACCESS_IN_NODE=true`; non-secret URLs, emails, and the timezone
-  are embedded by `npm run workflows:generate` or n8n config, not node env.
+- **Convex → n8n:** Convex signs
+  `timestamp.POST./webhook/lendloop/request-event.sha256(rawBody)` with
+  `CONVEX_TO_N8N_SECRET` and sends `X-LendLoop-Signature: sha256=<hex>`,
+  `X-LendLoop-Timestamp`, `X-LendLoop-Key-Id`, and the idempotency key. The n8n
+  Code node reads `LENDLOOP_INBOUND_SECRET` (or the optional
+  `LENDLOOP_INBOUND_SECRETS` JSON map keyed by key id), recomputes the canonical
+  string, and compares in constant time.
+- **n8n → Convex:** every HTTP Request node signs with
+  `LENDLOOP_OUTBOUND_SECRET` and sends `X-LendLoop-Signature`,
+  `X-LendLoop-Timestamp`, and `X-LendLoop-Key-Id`. Convex selects the secret by
+  key id from `N8N_TO_CONVEX_SECRETS` (for example `{"v2":"...","v1":"..."}`) or
+  the single local `N8N_TO_CONVEX_SECRET`, checks the 300-second window, and
+  verifies the HMAC in constant time.
+- `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` so Code nodes can read the two secrets;
+  non-secret URLs, emails, and the timezone are embedded by
+  `npm run workflows:generate` or n8n config.
 
-Trade-off: a Header Auth credential is a static bearer secret over TLS rather
-than an HMAC over the body. The timestamp window limits replay and the body hash
-detects corruption/tampering; the secret must still be rotated. The key-id map
-provides a dual-accept rotation window in the n8n → Convex direction.
+Rationale: HMAC binds the timestamp, method, path, and raw body, so a stolen
+bearer token alone is not enough and tampering is detected. The key-id map keeps
+a dual-accept rotation window in both directions. Trade-off: n8n Code nodes need
+environment access, and both sides must share the secret values exactly.

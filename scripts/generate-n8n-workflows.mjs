@@ -37,29 +37,10 @@ const alertEmail = process.env.LENDLOOP_ALERT_EMAIL ?? "juan.perazap03@gmail.com
 const timezone = process.env.LENDLOOP_TIMEZONE ?? "America/Bogota";
 const outboundKeyId = process.env.LENDLOOP_OUTBOUND_KEY_ID ?? "v1";
 
-const inboundHeaderCredential = {
-  httpHeaderAuth: {
-    id: "REPLACE_WITH_N8N_INBOUND_HEADER_CREDENTIAL_ID",
-    name: "LendLoop inbound secret",
-  },
-};
-
-const outboundHeaderCredential = {
-  httpHeaderAuth: {
-    id: "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID",
-    name: "LendLoop outbound secret",
-  },
-};
-
-const outboundHttpAuth = {
-  authentication: "genericCredentialType",
-  genericAuthType: "httpHeaderAuth",
-};
-
 const outboundHeaders = [
   { name: "Content-Type", value: "application/json" },
   { name: "X-LendLoop-Timestamp", value: "={{ $json.timestamp }}" },
-  { name: "X-LendLoop-Body-SHA256", value: "={{ $json.bodyHash }}" },
+  { name: "X-LendLoop-Signature", value: "=sha256={{ $json.signature }}" },
   { name: "X-LendLoop-Key-Id", value: outboundKeyId },
 ];
 
@@ -72,14 +53,37 @@ const getHeader = (name) => {
 };
 const raw = typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body ?? {});
 const timestamp = String(getHeader('x-lendloop-timestamp'));
-const bodyHash = String(getHeader('x-lendloop-body-sha256')).toLowerCase();
+const signature = String(getHeader('x-lendloop-signature')).replace(/^sha256=/i, '');
+const keyId = String(getHeader('x-lendloop-key-id')) || 'v1';
+const secrets = {};
+const mapRaw = $env.LENDLOOP_INBOUND_SECRETS;
+if (mapRaw) {
+  try {
+    const parsed = JSON.parse(mapRaw);
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' && value) secrets[key] = value;
+    }
+  } catch {}
+}
+if (Object.keys(secrets).length === 0) {
+  const single = $env.LENDLOOP_INBOUND_SECRET;
+  if (single) {
+    secrets.v1 = single;
+    secrets.default = single;
+  }
+}
+const secret = secrets[keyId] || secrets.default;
+if (!secret) return [{ json: { valid: false, reason: 'missing_secret' } }];
 if (!timestamp || Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300) {
   return [{ json: { valid: false, reason: 'timestamp_out_of_window' } }];
 }
 const digest = crypto.createHash('sha256').update(raw).digest('hex');
-if (!bodyHash || bodyHash !== digest) {
-  return [{ json: { valid: false, reason: 'invalid_body_hash' } }];
-}
+const canonical = timestamp + '.POST./webhook/lendloop/request-event.' + digest;
+const expected = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+const left = Buffer.from(expected, 'hex');
+const right = Buffer.from(signature, 'hex');
+const valid = left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);
+if (!valid) return [{ json: { valid: false, reason: 'invalid_signature' } }];
 let payload;
 try {
   payload = JSON.parse(raw);
@@ -95,38 +99,50 @@ return [{ json: { valid: true, payload } }];
 const prepareNotificationClaimCode = `
 const crypto = require('crypto');
 const base = '${convexSiteUrl}';
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 const eventKey = $json.payload?.eventId;
 const deliveryId = String($execution.id || '');
-if (!eventKey || !deliveryId) return [{ json: { error: 'missing_configuration' } }];
+if (!eventKey || !deliveryId || !secret) return [{ json: { error: 'missing_configuration' } }];
 const body = JSON.stringify({ eventKey, deliveryId });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
-return [{ json: { url: base + '/automation/notification-claim', body, timestamp, bodyHash, eventKey, deliveryId } }];
+const path = '/automation/notification-claim';
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, eventKey, deliveryId } }];
 `.trim();
 
 const prepareNotificationResultCode = `
 const crypto = require('crypto');
 const base = '${convexSiteUrl}';
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 const eventKey = $('Verify request').first().json.payload?.eventId;
 const leaseToken = String($execution.id || '');
-if (!eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];
+if (!eventKey || !leaseToken || !secret) return [{ json: { error: 'missing_configuration' } }];
 const body = JSON.stringify({ eventKey, status: 'sent', leaseToken });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
-return [{ json: { url: base + '/automation/notification-result', body, timestamp, bodyHash, eventKey, leaseToken } }];
+const path = '/automation/notification-result';
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, eventKey, leaseToken } }];
 `.trim();
 
 const prepareNotificationFailureCode = `
 const crypto = require('crypto');
 const base = '${convexSiteUrl}';
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 const eventKey = $('Verify request').first().json.payload?.eventId;
 const leaseToken = String($execution.id || '');
-if (!eventKey || !leaseToken) return [{ json: { error: 'missing_configuration' } }];
+if (!eventKey || !leaseToken || !secret) return [{ json: { error: 'missing_configuration' } }];
 const errorMessage = String($json.error?.message ?? $json.error ?? 'notification_failed').slice(0, 500);
 const body = JSON.stringify({ eventKey, status: 'failed', error: errorMessage, leaseToken });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
-return [{ json: { url: base + '/automation/notification-result', body, timestamp, bodyHash, eventKey, leaseToken } }];
+const path = '/automation/notification-result';
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, eventKey, leaseToken } }];
 `.trim();
 
 const requestWorkflow = {
@@ -138,14 +154,12 @@ const requestWorkflow = {
         httpMethod: "POST",
         path: "lendloop/request-event",
         responseMode: "responseNode",
-        authentication: "headerAuth",
         options: { rawBody: true },
       },
       id: "lendloop-request-webhook",
       name: "Webhook — request event",
       type: "n8n-nodes-base.webhook",
       typeVersion: 2,
-      credentials: inboundHeaderCredential,
       position: [-620, 0],
       webhookId: "lendloop-request-event",
     },
@@ -206,7 +220,6 @@ const requestWorkflow = {
     },
     {
       parameters: {
-        ...outboundHttpAuth,
         method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
@@ -223,7 +236,6 @@ const requestWorkflow = {
       name: "Claim notification",
       type: "n8n-nodes-base.httpRequest",
       typeVersion: 4.2,
-      credentials: outboundHeaderCredential,
       position: [200, -40],
       retryOnFail: true,
       maxTries: 2,
@@ -298,7 +310,6 @@ This message was sent by an automated LendLoop workflow.`,
     },
     {
       parameters: {
-        ...outboundHttpAuth,
         method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
@@ -315,7 +326,6 @@ This message was sent by an automated LendLoop workflow.`,
       name: "Write sent result",
       type: "n8n-nodes-base.httpRequest",
       typeVersion: 4.2,
-      credentials: outboundHeaderCredential,
       position: [1000, -40],
       retryOnFail: true,
       maxTries: 3,
@@ -323,7 +333,6 @@ This message was sent by an automated LendLoop workflow.`,
     },
     {
       parameters: {
-        ...outboundHttpAuth,
         method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
@@ -340,7 +349,6 @@ This message was sent by an automated LendLoop workflow.`,
       name: "Write failed result",
       type: "n8n-nodes-base.httpRequest",
       typeVersion: 4.2,
-      credentials: outboundHeaderCredential,
       position: [1000, 180],
       retryOnFail: true,
       maxTries: 3,
@@ -432,31 +440,43 @@ This message was sent by an automated LendLoop workflow.`,
 const prepareOverdueCode = `
 const crypto = require('crypto');
 const base = '${convexSiteUrl}';
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
+if (!secret) return [{ json: { error: 'missing_configuration' } }];
 const tz = '${timezone}';
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const body = JSON.stringify({ date });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
-return [{ json: { date, url: base + '/automation/overdue', body, timestamp, bodyHash } }];
+const path = '/automation/overdue';
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { date, url: base + path, body, timestamp, signature } }];
 `.trim();
 
 const prepareReminderResultCode = `
 const crypto = require('crypto');
 const base = '${convexSiteUrl}';
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 const reminder = $('Split reminders').item.json;
+if (!secret) return [{ json: { error: 'missing_configuration' } }];
 const body = JSON.stringify({
   reminderKey: reminder.reminderKey,
   status: 'sent',
 });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
-return [{ json: { url: base + '/automation/reminder-result', body, timestamp, bodyHash, reminderKey: reminder.reminderKey } }];
+const path = '/automation/reminder-result';
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, reminderKey: reminder.reminderKey } }];
 `.trim();
 
 const prepareFailedReminderResultCode = `
 const crypto = require('crypto');
 const base = '${convexSiteUrl}';
+const secret = $env.LENDLOOP_OUTBOUND_SECRET;
 const reminder = $('Split reminders').item.json;
+if (!secret) return [{ json: { error: 'missing_configuration' } }];
 const errorMessage = String($json.error?.message ?? $json.error ?? 'email_failed').slice(0, 500);
 const body = JSON.stringify({
   reminderKey: reminder.reminderKey,
@@ -464,8 +484,11 @@ const body = JSON.stringify({
   error: errorMessage,
 });
 const timestamp = String(Math.floor(Date.now() / 1000));
-const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
-return [{ json: { url: base + '/automation/reminder-result', body, timestamp, bodyHash, reminderKey: reminder.reminderKey } }];
+const path = '/automation/reminder-result';
+const digest = crypto.createHash('sha256').update(body).digest('hex');
+const canonical = timestamp + '.POST.' + path + '.' + digest;
+const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+return [{ json: { url: base + path, body, timestamp, signature, reminderKey: reminder.reminderKey } }];
 `.trim();
 
 const overdueWorkflow = {
@@ -500,7 +523,6 @@ const overdueWorkflow = {
     },
     {
       parameters: {
-        ...outboundHttpAuth,
         method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
@@ -517,7 +539,6 @@ const overdueWorkflow = {
       name: "Fetch overdue loans",
       type: "n8n-nodes-base.httpRequest",
       typeVersion: 4.2,
-      credentials: outboundHeaderCredential,
       position: [-180, 0],
       retryOnFail: true,
       maxTries: 3,
@@ -575,7 +596,6 @@ This is an automated reminder.`,
     },
     {
       parameters: {
-        ...outboundHttpAuth,
         method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
@@ -592,7 +612,6 @@ This is an automated reminder.`,
       name: "Write reminder result",
       type: "n8n-nodes-base.httpRequest",
       typeVersion: 4.2,
-      credentials: outboundHeaderCredential,
       position: [700, -40],
       retryOnFail: true,
       maxTries: 3,
@@ -600,7 +619,6 @@ This is an automated reminder.`,
     },
     {
       parameters: {
-        ...outboundHttpAuth,
         method: "POST",
         url: "={{ $json.url }}",
         sendHeaders: true,
@@ -617,7 +635,6 @@ This is an automated reminder.`,
       name: "Write failed result",
       type: "n8n-nodes-base.httpRequest",
       typeVersion: 4.2,
-      credentials: outboundHeaderCredential,
       position: [700, 180],
       retryOnFail: true,
       maxTries: 3,

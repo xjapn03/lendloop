@@ -3,13 +3,13 @@
  * End-to-end test for the generated n8n workflows.
  *
  * It starts n8n + Postgres + Mailpit with Docker Compose, imports the workflows
- * and Header Auth/SMTP credentials, runs them against a small fake Convex HTTP
- * server, and asserts the claim/result contract and the delivered email.
+ * and SMTP credential, runs them against a small fake Convex HTTP server, and
+ * asserts the HMAC claim/result contract and the delivered email.
  *
  * Run: npm run test:e2e:n8n
  */
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -50,14 +50,19 @@ function readBody(request) {
 }
 
 function verify(request, rawBody) {
-  const secret = request.headers["x-lendloop-secret"] ?? "";
-  if (secret !== outboundSecret) return "invalid_secret";
   const timestamp = Number(request.headers["x-lendloop-timestamp"] ?? NaN);
   if (!Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > 300) {
     return "timestamp_out_of_window";
   }
-  const bodyHash = String(request.headers["x-lendloop-body-sha256"] ?? "").toLowerCase();
-  if (bodyHash !== sha256(rawBody).toLowerCase()) return "invalid_body_hash";
+  const signature = String(request.headers["x-lendloop-signature"] ?? "").replace(/^sha256=/i, "");
+  const url = new URL(request.url, `http://127.0.0.1:${convexPort}`);
+  const canonical = `${timestamp}.${request.method}.${url.pathname}${url.search}.${sha256(rawBody)}`;
+  const expected = createHmac("sha256", outboundSecret).update(canonical).digest("hex");
+  const left = Buffer.from(expected, "hex");
+  const right = Buffer.from(signature, "hex");
+  if (left.length !== right.length || left.length === 0 || !timingSafeEqual(left, right)) {
+    return "invalid_signature";
+  }
   return null;
 }
 
@@ -181,6 +186,8 @@ const composeEnv = {
   POSTGRES_PASSWORD: `e2e-postgres-${runId}`,
   N8N_ENCRYPTION_KEY: `e2e-encryption-${runId}`,
   LENDLOOP_TIMEZONE: "America/Bogota",
+  LENDLOOP_INBOUND_SECRET: inboundSecret,
+  LENDLOOP_OUTBOUND_SECRET: outboundSecret,
   N8N_IMAGE: process.env.N8N_IMAGE ?? "docker.io/n8nio/n8n:2.21.0",
 };
 
@@ -188,14 +195,6 @@ function replaceCredentialIds(workflow) {
   for (const node of workflow.nodes ?? []) {
     for (const credential of Object.values(node.credentials ?? {})) {
       if (!credential || typeof credential !== "object") continue;
-      if (credential.id === "REPLACE_WITH_N8N_INBOUND_HEADER_CREDENTIAL_ID") {
-        credential.id = "e2e-inbound";
-        credential.name = "LendLoop inbound secret";
-      }
-      if (credential.id === "REPLACE_WITH_N8N_OUTBOUND_HEADER_CREDENTIAL_ID") {
-        credential.id = "e2e-outbound";
-        credential.name = "LendLoop outbound secret";
-      }
       if (credential.id === "REPLACE_WITH_N8N_SMTP_CREDENTIAL_ID") {
         credential.id = "e2e-smtp";
         credential.name = "LendLoop SMTP";
@@ -241,18 +240,6 @@ async function main() {
     });
 
     const credentials = [
-      {
-        id: "e2e-inbound",
-        name: "LendLoop inbound secret",
-        type: "httpHeaderAuth",
-        data: { name: "X-LendLoop-Secret", value: inboundSecret },
-      },
-      {
-        id: "e2e-outbound",
-        name: "LendLoop outbound secret",
-        type: "httpHeaderAuth",
-        data: { name: "X-LendLoop-Secret", value: outboundSecret },
-      },
       {
         id: "e2e-smtp",
         name: "LendLoop SMTP",
@@ -354,14 +341,17 @@ async function main() {
       actor: { name: "E2E Borrower" },
     };
     const rawBody = JSON.stringify(payload);
-    const response = await fetch(`${n8nUrl}/webhook/lendloop/request-event`, {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const path = "/webhook/lendloop/request-event";
+    const canonical = `${timestamp}.POST.${path}.${sha256(rawBody)}`;
+    const signature = createHmac("sha256", inboundSecret).update(canonical).digest("hex");
+    const response = await fetch(`${n8nUrl}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-LendLoop-Secret": inboundSecret,
+        "X-LendLoop-Timestamp": timestamp,
+        "X-LendLoop-Signature": `sha256=${signature}`,
         "X-LendLoop-Key-Id": "v1",
-        "X-LendLoop-Timestamp": String(Math.floor(Date.now() / 1000)),
-        "X-LendLoop-Body-SHA256": sha256(rawBody),
         "X-LendLoop-Idempotency-Key": payload.eventId,
       },
       body: rawBody,
