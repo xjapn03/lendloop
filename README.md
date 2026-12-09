@@ -8,6 +8,32 @@ notifications and overdue reminders. Built as the Fluence International full-sta
 take-home with the mandated stack: **Next.js App Router, Clerk, Convex, n8n, and
 TypeScript**.
 
+<p>
+  <a href="https://github.com/xjapn03/lendloop/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xjapn03/lendloop/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/xjapn03/lendloop/actions/workflows/e2e.yml"><img alt="E2E" src="https://github.com/xjapn03/lendloop/actions/workflows/e2e.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/xjapn03/lendloop/actions/workflows/e2e-n8n.yml"><img alt="E2E n8n" src="https://github.com/xjapn03/lendloop/actions/workflows/e2e-n8n.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/xjapn03/lendloop/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xjapn03/lendloop/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/xjapn03/lendloop/actions/workflows/security.yml"><img alt="Security: gitleaks + npm audit" src="https://github.com/xjapn03/lendloop/actions/workflows/security.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/xjapn03/lendloop/actions/workflows/deploy.yml"><img alt="Deploy" src="https://github.com/xjapn03/lendloop/actions/workflows/deploy.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-16a34a.svg"></a>
+</p>
+
+<p>
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white">
+  <img alt="Clerk" src="https://img.shields.io/badge/Clerk-6C47FF?logo=clerk&logoColor=white">
+  <img alt="Convex" src="https://img.shields.io/badge/Convex-EE342F?logoColor=white">
+  <img alt="n8n" src="https://img.shields.io/badge/n8n-EA4B71?logo=n8n&logoColor=white">
+  <img alt="AWS Lightsail" src="https://img.shields.io/badge/AWS_Lightsail-FF9900?logo=amazonwebservices&logoColor=white">
+  <img alt="Terraform" src="https://img.shields.io/badge/Terraform-844FBA?logo=terraform&logoColor=white">
+  <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js_24-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Vitest" src="https://img.shields.io/badge/Vitest-6E9F18?logo=vitest&logoColor=white">
+  <img alt="Playwright" src="https://img.shields.io/badge/Playwright-2EAD33?logo=playwright&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
+</p>
+
 ![LendLoop public board](docs/screenshots/public-board.png)
 
 > **Deployment status:** the Lightsail demo is live in `us-east-2` at
@@ -349,10 +375,6 @@ host `.env`, pulls, restarts, and smoke-tests `/api/health`. See
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for required secrets and the n8n
 production checklist.
 
-> The local `aws-emulator` checkout is available, but it was not
-> used. Lightsail is not emulated by LocalStack/Floci; the real AWS credits are the
-> practical path.
-
 ### How this maps to the services in the brief
 
 The take-home runs on one Lightsail host for cost and reproducibility, but the
@@ -440,9 +462,8 @@ requirement.
 Signed-out visitors get the LendLoop name and tagline, the read-only list of
 tools with **only** name, category and availability (no owner, email or
 description), category chips, and the **Sign in to lend or borrow** button wired
-to Clerk. This is the data-minimization contract in practice.
-
-<img src="docs/screenshots/public-board.png" width="900" alt="LendLoop public board showing only tool name, category and availability with a Clerk sign-in CTA">
+to Clerk. This is the data-minimization contract in practice. The board is shown
+as the hero screenshot at the top of this README.
 
 ### 2. Authentication (Clerk)
 
@@ -458,7 +479,13 @@ identity and never trusts a client-supplied role or owner.
 
 <img src="docs/screenshots/lenloop-SignIn-email-6dcode.png" width="520" alt="Email one-time code verification">
 
+<img src="docs/screenshots/lenloop-SignIn-email-6dcode-1.png" width="520" alt="Email one-time code verification, second capture">
+
 <img src="docs/screenshots/lenloop-SignIn-google.png" width="420" alt="Google account picker for sign-in">
+
+<img src="docs/screenshots/lenloop-SignIn-google-1.png" width="420" alt="Google account picker, second capture">
+
+<img src="docs/screenshots/lenloop-SignIn-google.jpeg" width="420" alt="Google account picker, third capture">
 
 </details>
 
