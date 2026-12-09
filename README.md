@@ -107,6 +107,30 @@ flowchart LR
   CV --- DB[(Convex DB)]
 ```
 
+Automation is signed in both directions and idempotent end to end:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Neighbor
+  participant N as Next.js
+  participant C as Convex
+  participant W as n8n
+  participant M as SES / SMTP
+  U->>N: Create / approve / decline a request
+  N->>C: Mutation (object-level RBAC)
+  C->>C: Record automationEvent (idempotency key)
+  C->>W: POST webhook (HMAC-SHA256, 300s window)
+  W->>W: Verify signature and claim eventId (lease)
+  W->>M: Send notification email
+  W->>C: Write result (sent / failed, idempotent)
+  Note over C,W: Daily overdue reminder (08:00 app timezone)
+  W->>C: GET overdue loans (HMAC)
+  C-->>W: Loan list (minimal fields)
+  W->>M: Email each borrower
+  W->>C: Write reminder result (reminderKey = loanId:date)
+```
+
 Read the full C4 views, request/overdue sequences, and data model in
 [`docs/architecture/README.md`](docs/architecture/README.md).
 
@@ -385,6 +409,165 @@ e2e/                    Playwright tests
 - [ADR 0005 — data minimization](docs/adr/0005-data-minimization.md)
 
 Operational email setup: [`docs/SES-SETUP.md`](docs/SES-SETUP.md).
+
+---
+
+## Evidence & walkthrough
+
+Live demo: <https://lendloop.juanperaza.dev> · health: `/api/health` · n8n:
+<https://n8n.juanperaza.dev/healthz>. The captures below are ordered the way a
+reviewer should read the take-home: public page → auth → dashboard → RBAC/admin
+→ n8n workflows → email → infrastructure. Each one maps back to a brief
+requirement.
+
+> **Privacy note:** real contact addresses, a personal name and the AWS account
+> id were redacted in these captures. The public board intentionally exposes only
+> name, category and availability — never owner details.
+
+| # | Brief requirement | Evidence |
+|---|---|---|
+| 1 | Public page: LendLoop, tagline, read-only tools (name/category), Clerk CTA | [§1](#1-public-page) |
+| 2 | Clerk authentication (email code + Google) | [§2](#2-authentication-clerk) |
+| 3 | Browse with availability + category filter, My listings, My requests, Incoming | [§3](#3-authenticated-dashboard) |
+| 4 | Admin: remove any listing, all loans, Trusted Lender; users restricted to their own | [§4](#4-roles--admin-rbac) |
+| 5 | n8n: request notification + overdue reminders | [§5](#5-automation-with-n8n) |
+| 6 | Secure integration: HMAC, env/credentials, idempotency, visible failures | [§6](#6-automation-hardening) |
+| 7 | Transactional email via Amazon SES | [§7](#7-transactional-email-ses) |
+| 8 | AWS production deploy (depth beyond the brief) | [§8](#8-infrastructure-aws) |
+
+### 1. Public page
+
+Signed-out visitors get the LendLoop name and tagline, the read-only list of
+tools with **only** name, category and availability (no owner, email or
+description), category chips, and the **Sign in to lend or borrow** button wired
+to Clerk. This is the data-minimization contract in practice.
+
+<img src="docs/screenshots/public-board.png" width="900" alt="LendLoop public board showing only tool name, category and availability with a Clerk sign-in CTA">
+
+### 2. Authentication (Clerk)
+
+Clerk owns the session; Convex provisions the local user from the verified
+identity and never trusts a client-supplied role or owner.
+
+<details>
+<summary>Sign-in dialog, email one-time code and Google</summary>
+
+<img src="docs/screenshots/lenloop-SignIn.png" width="720" alt="Clerk sign-in dialog with Google and email options">
+
+<img src="docs/screenshots/lenloop-SignIn-email.png" width="520" alt="Email sign-in step">
+
+<img src="docs/screenshots/lenloop-SignIn-email-6dcode.png" width="520" alt="Email one-time code verification">
+
+<img src="docs/screenshots/lenloop-SignIn-google.png" width="420" alt="Google account picker for sign-in">
+
+</details>
+
+### 3. Authenticated dashboard
+
+Signed-in users get Browse (availability, condition, owner reputation, category
+filter), My listings, My requests and Incoming requests, with per-user counters.
+
+<img src="docs/screenshots/lenloop-SignIn-userdashboard.png" width="420" alt="Authenticated dashboard with Browse, My listings, My requests and Incoming tabs">
+
+### 4. Roles & admin (RBAC)
+
+Authorization is enforced **inside Convex** with object-level checks; the UI is
+defense in depth. Admins can remove any listing, inspect every loan and
+grant/revoke the Trusted Lender badge, while users act only on their own tools
+and requests. Emails in these admin captures are redacted.
+
+<img src="docs/screenshots/lenloop-admin-dashboard.png" width="900" alt="Admin neighbors table with roles and Trusted Lender controls; emails redacted">
+
+<details>
+<summary>All loans and the automation health panel</summary>
+
+<img src="docs/screenshots/lenloop-admin-dashboard-1.png" width="900" alt="Admin view of all loans across statuses with remove-listing controls">
+
+<img src="docs/screenshots/lenloop-admin-dashboard-2.png" width="900" alt="Admin automation panel showing notification events and overdue reminders with a healthy status">
+
+</details>
+
+### 5. Automation with n8n
+
+Two required workflows plus an error workflow, all published and run against the
+real Convex HTTP endpoints.
+
+<details open>
+<summary>Request notification — signed webhook → claim → email → write-back</summary>
+
+<img src="docs/screenshots/n8n-reqnotification-workflow.png" width="900" alt="n8n request notification workflow: verify request, claim notification, send email, write result, respond 200/401/500">
+
+</details>
+
+<details open>
+<summary>Overdue reminders — daily 08:00 → fetch overdue → email → write result</summary>
+
+<img src="docs/screenshots/n8n-reminders-workflow.png" width="900" alt="n8n overdue reminders workflow triggered daily at 08:00 America/Bogota, fetching overdue loans and emailing borrowers">
+
+</details>
+
+<img src="docs/screenshots/n8n-home.png" width="900" alt="n8n overview listing the three published LendLoop workflows and execution statistics">
+
+### 6. Automation hardening
+
+Signatures, secrets, idempotency and visible failures:
+
+- **HMAC-SHA256 both directions**, 300-second window, constant-time compare,
+  `X-LendLoop-Key-Id` rotation.
+- **Secrets live in n8n credentials and Convex env**, never in the exported JSON
+  (the credentials screen shows names only).
+- **Idempotent write-backs** with `eventId` claims, leases and `reminderKey`.
+- **Failures are visible**: error workflow (email + Discord) and the admin
+  Automation panel.
+
+<details>
+<summary>Error workflow, Discord alert, executions and credentials</summary>
+
+<img src="docs/screenshots/n8n-errorhandler-workflow.png" width="900" alt="n8n error handler workflow sending email and Discord alerts">
+
+<img src="docs/screenshots/n8n-errorhandler-notification-discord.png" width="640" alt="Discord alert from the LendLoop error workflow">
+
+<img src="docs/screenshots/n8n-executions.png" width="900" alt="n8n execution log showing successful request-notification and error-handler runs">
+
+<img src="docs/screenshots/n8n-credentials.png" width="900" alt="n8n credentials list showing SMTP, Discord and inbound/outbound secret entries by name only">
+
+</details>
+
+### 7. Transactional email (SES)
+
+Request-created, approved and declined notifications are delivered through
+Amazon SES with TLS. Personal recipient addresses and the operator's name are
+redacted.
+
+<details>
+<summary>Request, approved and declined emails</summary>
+
+<img src="docs/screenshots/email-request.png" width="900" alt="Request-created notification email; recipient name redacted">
+
+<img src="docs/screenshots/email-approved.jpeg" width="380" alt="Request-approved notification email; recipient address and name redacted">
+
+<img src="docs/screenshots/email-declined.jpeg" width="430" alt="Request-declined notification email; recipient name redacted">
+
+</details>
+
+### 8. Infrastructure (AWS)
+
+One Lightsail instance runs Caddy + Next.js + n8n + Postgres; Convex Cloud and
+Clerk stay managed. SES is verified with a custom MAIL FROM and production
+access.
+
+<details>
+<summary>Lightsail instance and networking, SES setup and usage</summary>
+
+<img src="docs/screenshots/aws-lightsail-instance.png" width="900" alt="AWS Lightsail instance running; account identifiers redacted">
+
+<img src="docs/screenshots/aws-lightsail-networking.png" width="900" alt="AWS Lightsail networking configuration">
+
+<img src="docs/screenshots/aws-SES-setup.png" width="900" alt="Amazon SES completed setup tasks; verified address and account id redacted">
+
+<img src="docs/screenshots/aws-SES-usage.png" width="900" alt="Amazon SES daily usage and sending statistics">
+
+</details>
 
 ---
 
