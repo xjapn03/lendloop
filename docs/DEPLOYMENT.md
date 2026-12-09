@@ -188,9 +188,3 @@ curl -fsS https://n8n.example.com/healthz
   keeps the pre-production image as `localhost/lendloop:prod-devclerk` on the host
   and a `600` `.env` backup in `/opt/lendloop/`.
 
-## Optional local AWS emulation
-
-The local `aws-emulator` checkout under `Proyects/GITHUB` is available; only a
-`.git` directory), so it was not used. `floci-local`/LocalStack can emulate some
-AWS APIs, but **Lightsail is not emulated**; use real AWS credits for the
-deployment and keep the IaC as the source of truth.
