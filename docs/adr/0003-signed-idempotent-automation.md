@@ -1,6 +1,6 @@
 # ADR 0003 — Signed, idempotent n8n integration
 
-- Status: accepted
+- Status: accepted; updated 2026-12-08 (leases and Header Auth credentials)
 - Date: 2026-12-07
 
 ## Context

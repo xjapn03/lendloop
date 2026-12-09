@@ -93,28 +93,31 @@ and set `N8N_WEBHOOK_URL` to the generated `https://…trycloudflare.com/webhook
 or deploy n8n to the Lightsail host with the production compose file. The tunnel
 URL changes on restart; update the Convex env var each time.
 
-## Signature contract
+## Webhook auth contract
 
-Both directions sign:
+Both directions send a **Header Auth** credential plus:
 
 ```text
-timestamp.method.path.sha256(rawBody)
+X-LendLoop-Secret: <credential value>
+X-LendLoop-Key-Id: v1
+X-LendLoop-Timestamp: <unix seconds>
+X-LendLoop-Body-SHA256: <hex(sha256(rawBody))>
+X-LendLoop-Idempotency-Key: <eventId>   # Convex -> n8n
 ```
 
-`path` includes the query string. The overdue call is a signed `POST` with a
-`{ "date": "YYYY-MM-DD" }` JSON body; the request webhook uses the raw body option
-so JSON parsing cannot change the signed bytes. Signatures are `sha256=<hex>` in
-`X-LendLoop-Signature`; `X-LendLoop-Timestamp` is Unix seconds and must be within
-300 seconds. The request workflow claims `X-LendLoop-Idempotency-Key` before
-sending, so a retry after a timeout does not duplicate the email.
+The receiving side compares the secret in constant time, rejects timestamps
+outside 300 seconds, and verifies the body hash. The overdue call is a `POST` with
+a `{ "date": "YYYY-MM-DD" }` JSON body; the request webhook uses the raw body
+option. The request workflow claims `X-LendLoop-Idempotency-Key` before sending,
+so a retry after a timeout does not duplicate the email.
 
 ## Testing
 
 ```bash
-# Valid signature (adjust the secret and URL)
-node scripts/sign-webhook.mjs
+# Valid Header Auth credential (adjust the secret and URL)
+LENDLOOP_SECRET=... node scripts/sign-webhook.mjs
 
-# Invalid signature should return 401
+# Invalid secret should return 401
 LENDLOOP_SECRET=wrong node scripts/sign-webhook.mjs
 ```
 
