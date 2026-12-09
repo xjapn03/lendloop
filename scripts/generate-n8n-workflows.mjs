@@ -195,10 +195,10 @@ const requestWorkflow = {
     },
     {
       parameters: {
-        responseCode: 401,
         respondWith: "json",
         responseBody: '={{ JSON.stringify({ error: $json.reason ?? "invalid_signature" }) }}',
         options: {
+          responseCode: 401,
           responseHeaders: {
             entries: [{ name: "Content-Type", value: "application/json" }],
           },
@@ -356,10 +356,10 @@ This message was sent by an automated LendLoop workflow.`,
     },
     {
       parameters: {
-        responseCode: 500,
         respondWith: "json",
         responseBody: '={{ JSON.stringify({ ok: false, status: "failed" }) }}',
         options: {
+          responseCode: 500,
           responseHeaders: {
             entries: [{ name: "Content-Type", value: "application/json" }],
           },
@@ -373,10 +373,10 @@ This message was sent by an automated LendLoop workflow.`,
     },
     {
       parameters: {
-        responseCode: 200,
         respondWith: "json",
         responseBody: `={{ JSON.stringify($("Claim notification").first().json.proceed === false ? { ok: true, status: $("Claim notification").first().json.status, retryAfterMs: $("Claim notification").first().json.retryAfterMs ?? null } : { ok: true, status: "sent" }) }}`,
         options: {
+          responseCode: 200,
           responseHeaders: {
             entries: [{ name: "Content-Type", value: "application/json" }],
           },
