@@ -535,6 +535,16 @@ real Convex HTTP endpoints.
 
 <img src="docs/screenshots/n8n-home.png" width="900" alt="n8n overview listing the three published LendLoop workflows and execution statistics">
 
+To reproduce an overdue reminder, create an overdue demo loan and run the
+workflow once (or wait for 08:00 `APP_TIMEZONE`); the admin Automation panel then
+shows the `sent` reminder:
+
+```bash
+npx convex run seed:seedOverdue '{"borrowerEmail":"you@example.com"}'
+```
+
+See [`docs/LOCAL-SETUP.md`](docs/LOCAL-SETUP.md#demo-an-overdue-reminder).
+
 ### 6. Automation hardening
 
 Signatures, secrets, idempotency and visible failures:
@@ -547,12 +557,14 @@ Signatures, secrets, idempotency and visible failures:
 - **Failures are visible**: error workflow (email + Discord) and the admin
   Automation panel.
 
+**Take-home assignment — failed runs surface in Discord (operator alert):**
+
+<img src="docs/screenshots/n8n-errorhandler-notification-discord.png" width="780" alt="Take-home assignment evidence: the LendLoop error workflow posts a failure alert to Discord">
+
 <details>
-<summary>Error workflow, Discord alert, executions and credentials</summary>
+<summary>Error workflow, executions and credentials</summary>
 
 <img src="docs/screenshots/n8n-errorhandler-workflow.png" width="900" alt="n8n error handler workflow sending email and Discord alerts">
-
-<img src="docs/screenshots/n8n-errorhandler-notification-discord.png" width="640" alt="Discord alert from the LendLoop error workflow">
 
 <img src="docs/screenshots/n8n-executions.png" width="900" alt="n8n execution log showing successful request-notification and error-handler runs">
 

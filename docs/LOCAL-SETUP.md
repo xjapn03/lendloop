@@ -191,6 +191,25 @@ overdue workflow (via the Manual trigger), then asserts the claim/result calls
 and the delivered Mailpit messages. It needs Docker/Podman and no secrets. The
 `E2E n8n` GitHub Actions workflow runs it nightly.
 
+## Demo an overdue reminder
+
+The overdue workflow only acts on `approved` loans whose end date is before
+"today" in `APP_TIMEZONE`. The UI does not allow requesting past dates, so use the
+demo seed instead:
+
+```bash
+# Pass an address you can receive to get a real email; without it the demo
+# borrower is demo-borrower@lendloop.local (records the reminder, cannot deliver).
+npx convex run seed:seedOverdue '{"borrowerEmail":"you@example.com"}'
+```
+
+It idempotently creates an `approved` demo loan that ended two days ago. Then wait
+for the 08:00 schedule or trigger **LendLoop — overdue reminders** in n8n with the
+Manual trigger. The borrower gets the reminder, the `reminders` row flips to
+`sent`, and **Admin → Automation** shows it. Re-running the same day is a no-op
+(`reminderKey = loanId:date`), and the panel keeps showing "No reminders yet"
+until an overdue approved loan is processed once.
+
 ## Troubleshooting
 
 - **`Cannot find module 'convex/_generated/api'`** — run `npx convex dev` once;
